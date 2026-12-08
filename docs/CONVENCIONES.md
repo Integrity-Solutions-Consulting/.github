@@ -71,8 +71,8 @@ Decisión: cada repositorio que se libera se versiona **por separado**, con su p
 - Para que la versión se calcule bien, los PRs se integran con **squash merge** y su título sigue Conventional Commits.
 - Configuración por repo, con el tipo de release según el contenido (`node`, `python`, `simple` o `terraform-module`):
   - Mientras la versión sea `0.x.y`: `bump-minor-pre-major: true`, para que un cambio incompatible suba MINOR y no pase a `1.0.0` por accidente.
-  - El primer tag de cada repo es `v0.1.0`.
-- El workflow es reutilizable y vive en este repo (ticket de implementación en el proyecto ISC-INFRA).
+  - El primer tag de cada repo es `v0.1.0`. Se logra con `release-as` solo en el primer release (ver la guía).
+- El workflow reutilizable vive en este repo (`.github/workflows/release-please.yml`). Guía de adopción: [release-please.md](release-please.md).
 - Repos de infraestructura (Terraform): se versionan igual. El tag identifica la versión aplicada en cada ambiente.
 - Un despliegue a producción se hace siempre desde un tag, no desde una rama.
 
