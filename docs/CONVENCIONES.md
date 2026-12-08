@@ -1,0 +1,83 @@
+# Convenciones de desarrollo
+
+Aplican a todos los repositorios de la organización. Las define arquitectura e infraestructura. Los equipos las siguen.
+
+## 1. Ramas
+
+Formato: `tipo/<número-de-issue>-descripcion-corta`, en minúsculas y con guiones.
+
+| Prefijo | Uso | Ejemplo |
+|---|---|---|
+| `feature/` | Funcionalidad nueva | `feature/12-migrar-modulo-usuarios` |
+| `fix/` | Corrección de un bug | `fix/34-error-conteo-filas` |
+| `infra/` | Infraestructura o configuración | `infra/18-crear-vm-destino` |
+| `docs/` | Documentación | `docs/2-convenciones` |
+| `chore/` | Mantenimiento sin cambio funcional | `chore/40-actualizar-dependencias` |
+
+- Las ramas salen de `main` y viven poco (idealmente menos de 3 días).
+- Una rama por issue. El PR lleva `Closes #N`.
+
+## 2. Commits: Conventional Commits
+
+Formato:
+
+```
+tipo(alcance opcional): descripción corta en imperativo
+
+Cuerpo opcional: qué y por qué, no cómo.
+
+Refs #N
+```
+
+| Tipo | Cuándo | Efecto en la versión |
+|---|---|---|
+| `feat` | Funcionalidad nueva | MINOR |
+| `fix` | Corrección de bug | PATCH |
+| `perf` | Mejora de rendimiento | PATCH |
+| `refactor` | Cambio interno sin cambio de comportamiento | ninguno |
+| `docs` | Documentación | ninguno |
+| `test` | Pruebas | ninguno |
+| `build` / `ci` | Compilación, dependencias, pipelines | ninguno |
+| `chore` | Mantenimiento | ninguno |
+| `revert` | Revierte un commit | según lo revertido |
+
+- Un cambio que rompe compatibilidad lleva `!` después del tipo (`feat(api)!: ...`) o un pie `BREAKING CHANGE: ...`. Sube la versión MAJOR.
+- Descripción de hasta 72 caracteres, sin punto final.
+- Ejemplos:
+  - `feat(usuarios): migrar endpoint de alta de usuarios`
+  - `fix(db): corregir conteo de filas en la carga inicial`
+  - `ci: agregar escaneo de dependencias con Trivy`
+- El título del PR también sigue este formato, porque al hacer *squash* se vuelve el mensaje del commit.
+
+## 3. Versionado: Semantic Versioning
+
+Decisión: cada repositorio que se libera se versiona **por separado**, con su propia versión `MAJOR.MINOR.PATCH`. No existe una versión global de la migración. Para seguir qué entregas componen cada fase se usa el campo **Hito** del proyecto.
+
+| Se incrementa | Cuando |
+|---|---|
+| `MAJOR` | Hay cambios incompatibles (`!` o `BREAKING CHANGE`) |
+| `MINOR` | Hay funcionalidad nueva compatible (`feat`) |
+| `PATCH` | Hay correcciones compatibles (`fix`, `perf`) |
+
+- Mientras la versión sea `0.x.y`, el repo está en desarrollo y pueden ocurrir cambios incompatibles en MINOR. Se pasa a `1.0.0` con el primer release a producción.
+- Pre-releases (por ejemplo en staging): `1.2.0-rc.1`.
+- La versión se deriva de los commits. Nadie la decide a mano.
+
+## 4. Etiquetado y releases
+
+- Tag anotado en `main` con el formato `vMAJOR.MINOR.PATCH` (por ejemplo `v1.4.2`). Los tags no se mueven ni se reescriben.
+- Cada tag genera un **GitHub Release** con notas de cambios generadas desde los commits (changelog).
+- Decisión: los releases se automatizan con **release-please** (open source). Abre un PR de release con la versión y el changelog. Al aprobarlo y hacer merge, crea el tag y el GitHub Release. Nadie crea tags a mano.
+- Para que la versión se calcule bien, los PRs se integran con **squash merge** y su título sigue Conventional Commits.
+- Configuración por repo, con el tipo de release según el contenido (`node`, `python`, `simple` o `terraform-module`):
+  - Mientras la versión sea `0.x.y`: `bump-minor-pre-major: true`, para que un cambio incompatible suba MINOR y no pase a `1.0.0` por accidente.
+  - El primer tag de cada repo es `v0.1.0`.
+- El workflow es reutilizable y vive en este repo (ticket de implementación en el proyecto ISC-INFRA).
+- Repos de infraestructura (Terraform): se versionan igual. El tag identifica la versión aplicada en cada ambiente.
+- Un despliegue a producción se hace siempre desde un tag, no desde una rama.
+
+## 5. Cómo se valida
+
+- Hoy: lista de verificación en la plantilla de PR y revisión humana.
+- Próximamente: workflow reutilizable que falla si la rama, el título del PR o los commits no cumplen (ticket de validación).
+- Localmente: hook de `commitlint` con Husky para que el commit mal escrito no salga de la máquina.
