@@ -2,7 +2,7 @@
 <!-- Resumen en 1 o 2 frases. -->
 
 ## Issue relacionado
-<!-- Obligatorio. Usa Closes para cerrar el issue al hacer merge. Entre repos: Closes org/repo#123 -->
+<!-- Obligatorio. Usa Closes para cerrar el issue al hacer merge, o Refs si el PR solo lo avanza y debe seguir abierto. Entre repos: Closes org/repo#123 -->
 Closes #
 
 ## Tipo de cambio
