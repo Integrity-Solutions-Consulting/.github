@@ -15,7 +15,7 @@ Formato: `tipo/<número-de-issue>-descripcion-corta`, en minúsculas y con guion
 | `chore/` | Mantenimiento sin cambio funcional | `chore/40-actualizar-dependencias` |
 
 - Las ramas salen de `main` y viven poco (idealmente menos de 3 días).
-- Una rama por issue. El PR lleva `Closes #N`.
+- Una rama por issue. El PR enlaza su ticket en la descripción: `Closes #N` si lo cierra al integrar, o `Refs #N` si solo lo avanza y el ticket debe seguir abierto (por ejemplo, trabajo parcial o que se confirma después). Entre repos: `Closes org/repo#N` o `Refs org/repo#N`.
 
 ## 2. Commits: Conventional Commits
 
