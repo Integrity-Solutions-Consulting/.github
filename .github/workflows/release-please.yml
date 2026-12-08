@@ -1,0 +1,67 @@
+name: Release Please (reutilizable)
+
+# Workflow reutilizable de la organización. Abre el PR de release con la versión SemVer y el
+# changelog, y al integrarlo crea el tag vX.Y.Z y el GitHub Release.
+# Guía de adopción: docs/release-please.md
+#
+# Con el GITHUB_TOKEN, el tag y el PR que crea release-please NO disparan otros workflows. Por eso,
+# al crearse un release, este workflow lanza a mano (workflow_dispatch sobre el tag) el workflow de
+# publicación que indique el repo.
+on:
+    workflow_call:
+        inputs:
+            config-file:
+                description: Ruta del archivo de configuración de release-please
+                type: string
+                default: release-please-config.json
+            manifest-file:
+                description: Ruta del manifiesto de versiones
+                type: string
+                default: .release-please-manifest.json
+            publicar-workflow:
+                description: Workflow del repo que se lanza sobre el tag al crearse un release (vacío = ninguno)
+                type: string
+                default: ""
+        outputs:
+            release_created:
+                description: "true si se creó un release"
+                value: ${{ jobs.release-please.outputs.release_created }}
+            tag_name:
+                description: Tag del release creado
+                value: ${{ jobs.release-please.outputs.tag_name }}
+            version:
+                description: Versión del release creado
+                value: ${{ jobs.release-please.outputs.version }}
+
+permissions: {}
+
+jobs:
+    release-please:
+        name: release-please
+        runs-on: ubuntu-latest
+        permissions:
+            contents: write
+            pull-requests: write
+            actions: write
+        outputs:
+            release_created: ${{ steps.rp.outputs.release_created }}
+            tag_name: ${{ steps.rp.outputs.tag_name }}
+            version: ${{ steps.rp.outputs.version }}
+        steps:
+            - name: Release Please
+              id: rp
+              uses: googleapis/release-please-action@v5
+              with:
+                  token: ${{ secrets.GITHUB_TOKEN }}
+                  config-file: ${{ inputs.config-file }}
+                  manifest-file: ${{ inputs.manifest-file }}
+
+            - name: Lanzar la publicación sobre el tag
+              if: ${{ steps.rp.outputs.release_created == 'true' && inputs.publicar-workflow != '' }}
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  PUBLICAR: ${{ inputs.publicar-workflow }}
+                  TAG: ${{ steps.rp.outputs.tag_name }}
+              run: |
+                  gh workflow run "$PUBLICAR" --repo "$GITHUB_REPOSITORY" --ref "$TAG"
+                  echo "Publicación lanzada: $PUBLICAR sobre $TAG"
