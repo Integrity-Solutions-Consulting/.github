@@ -1,0 +1,46 @@
+name: Tarea de QA, seguridad o infraestructura
+description: Plan de pruebas, revisión de seguridad o trabajo de infraestructura
+title: "[QA/Seguridad/Infra] "
+labels: ["qa-seguridad"]
+body:
+  - type: dropdown
+    id: tipo
+    attributes:
+      label: Tipo
+      options:
+        - Pruebas de aceptación (QA)
+        - Revisión de seguridad
+        - Infraestructura
+        - Ensayo de corte o release
+    validations:
+      required: true
+  - type: input
+    id: responsable
+    attributes:
+      label: Responsable
+      description: Usuario de GitHub, por ejemplo @usuario.
+    validations:
+      required: true
+  - type: textarea
+    id: alcance
+    attributes:
+      label: Alcance
+      description: Qué se valida o se construye, y contra qué issues.
+    validations:
+      required: true
+  - type: textarea
+    id: criterios
+    attributes:
+      label: Criterios de aceptación
+      value: |
+        - [ ] 
+        - [ ] 
+    validations:
+      required: true
+  - type: textarea
+    id: evidencia
+    attributes:
+      label: Evidencia esperada
+      description: Resultados, capturas o reportes que se adjuntarán.
+    validations:
+      required: false
