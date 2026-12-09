@@ -32,11 +32,14 @@ Se necesitan tres archivos y un ajuste.
     "release-type": "node",
     "bump-minor-pre-major": true,
     "include-v-in-tag": true,
+    "include-component-in-tag": false,
     "packages": { ".": {} }
 }
 ```
 
 `release-type` depende del contenido: `node`, `python`, `simple` o `terraform-module`.
+
+`include-component-in-tag: false` es necesario en repos de un solo paquete: sin él, release-please nombra el tag `<componente>-vX.Y.Z` (por ejemplo `mi-repo-v0.1.0`) y no `vX.Y.Z`, y los workflows que se disparan con `v*.*.*` no arrancan.
 
 **2. `.release-please-manifest.json`**: la última versión liberada. Un repo nuevo parte de `0.0.0`.
 
@@ -74,6 +77,7 @@ Con el manifiesto en `0.0.0`, release-please propone la versión según los comm
 
 -   **El `GITHUB_TOKEN` no dispara otros workflows.** El tag y el PR que crea release-please no lanzan `push: tags` ni `pull_request`. Por eso el workflow reutilizable lanza el de publicación con `workflow_dispatch` sobre el tag (`publicar-workflow`). Ese workflow debe aceptar `workflow_dispatch` y funcionar cuando la referencia es un tag.
 -   **El PR de release no pasa por los checks de PR.** Se crea con el `GITHUB_TOKEN`. Si se quiere, se puede usar un PAT o un token de GitHub App en lugar del `GITHUB_TOKEN` (tiene un costo: ata el release a una cuenta).
+-   **El tag sale con el nombre del componente.** Si el PR de release se titula `release mi-repo 0.1.0` en lugar de `release 0.1.0`, falta `include-component-in-tag: false`.
 -   **Un tag ya publicado no se reescribe.** Para corregir algo se libera una versión nueva.
 
 ## Solución de problemas
