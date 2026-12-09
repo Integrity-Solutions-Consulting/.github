@@ -18,7 +18,10 @@ Nadie escribe la versión ni crea tags a mano.
 | `feat`                                  | MINOR                                                          |
 | `fix`, `perf`                           | PATCH                                                          |
 | `!` tras el tipo o `BREAKING CHANGE`    | MAJOR (en `0.x`, MINOR con `bump-minor-pre-major`)             |
-| `ci`, `docs`, `build`, `chore`, `test`… | No abren un release por sí solos; salen en el changelog si se configuran |
+| `build` | PATCH, si el repo lo deja visible en el changelog (cambia el artefacto: Dockerfile, dependencias) |
+| `ci`, `docs`, `refactor`, `test`, `chore`, `style` | No abren un release: se ocultan con `"hidden": true` en `changelog-sections` |
+
+**Un tipo visible en el changelog abre un release.** Si un tipo está en `changelog-sections` sin `"hidden": true`, release-please lo trata como liberable y sube el PATCH. Por eso `ci` y `docs` deben ir ocultos: sin eso, cada PR de documentación o de pipelines abriría un release.
 
 ## Adoptarlo en un repositorio
 
@@ -33,6 +36,15 @@ Se necesitan tres archivos y un ajuste.
     "bump-minor-pre-major": true,
     "include-v-in-tag": true,
     "include-component-in-tag": false,
+    "changelog-sections": [
+        { "type": "feat", "section": "Funcionalidades" },
+        { "type": "fix", "section": "Correcciones" },
+        { "type": "perf", "section": "Rendimiento" },
+        { "type": "revert", "section": "Reversiones" },
+        { "type": "build", "section": "Construcción" },
+        { "type": "ci", "section": "CI y despliegue", "hidden": true },
+        { "type": "docs", "section": "Documentación", "hidden": true }
+    ],
     "packages": { ".": {} }
 }
 ```
@@ -82,6 +94,7 @@ Con el manifiesto en `0.0.0`, release-please propone la versión según los comm
 
 ## Solución de problemas
 
--   **No aparece el PR de release.** Revisar que haya commits `feat`, `fix` o `perf` desde el último release, y el ajuste de Actions del repo.
+-   **No aparece el PR de release.** Revisar que haya commits `feat`, `fix`, `perf` o de un tipo visible desde el último release, y el ajuste de Actions del repo.
+-   **Se abre un release por un commit de documentación o de CI.** Falta `"hidden": true` en `ci` o `docs` dentro de `changelog-sections`.
 -   **El PR de release propone una versión rara.** Revisar `.release-please-manifest.json` y si queda un `release-as` olvidado.
 -   **La publicación no se lanza.** Comprobar el nombre en `publicar-workflow` y el permiso `actions: write` del workflow que llama.
