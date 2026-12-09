@@ -82,4 +82,5 @@ Decisión: cada repositorio que se libera se versiona **por separado**, con su p
 
 - Hoy: lista de verificación en la plantilla de PR y revisión humana.
 - En cada PR: el workflow reutilizable `pr-validation.yml` falla si la rama, el título o el enlace al ticket no cumplen. Guía de adopción: [pr-validation.md](pr-validation.md).
+- Seguridad: el workflow reutilizable `security-checks.yml` ejecuta Trivy (dependencias y secretos) y SonarQube. Guía de adopción: [security-checks.md](security-checks.md).
 - Localmente: hook de `commitlint` con Husky para que el commit mal escrito no salga de la máquina.
