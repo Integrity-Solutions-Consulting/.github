@@ -37,11 +37,13 @@ Refs #N
 | `refactor` | Cambio interno sin cambio de comportamiento | ninguno |
 | `docs` | Documentación | ninguno |
 | `test` | Pruebas | ninguno |
-| `build` / `ci` | Compilación, dependencias, pipelines | ninguno |
+| `build` | Compilación y dependencias | PATCH si el repo lo deja visible en release-please (cambia el artefacto); si no, ninguno |
+| `ci` | Pipelines | ninguno |
 | `chore` | Mantenimiento | ninguno |
 | `revert` | Revierte un commit | según lo revertido |
 
 - Un cambio que rompe compatibilidad lleva `!` después del tipo (`feat(api)!: ...`) o un pie `BREAKING CHANGE: ...`. Sube la versión MAJOR.
+- Qué tipos abren un release en cada repo depende de `changelog-sections` en su configuración de release-please: un tipo visible en el changelog libera. Ver [release-please.md](release-please.md).
 - Descripción de hasta 72 caracteres, sin punto final.
 - Ejemplos:
   - `feat(usuarios): migrar endpoint de alta de usuarios`
