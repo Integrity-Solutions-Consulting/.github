@@ -1,0 +1,69 @@
+name: Validación de PR (reutilizable)
+
+# Workflow reutilizable de la organización. Valida las convenciones de un pull request:
+#   1. el nombre de la rama,
+#   2. el título (Conventional Commits),
+#   3. que la descripción enlace un ticket con Closes o Refs.
+# Cada regla informa por separado, así que un PR ve todos sus errores de una vez.
+# Guía de adopción: docs/pr-validation.md
+on:
+    workflow_call:
+
+permissions: {}
+
+jobs:
+    validar:
+        name: validar
+        runs-on: ubuntu-latest
+        steps:
+            - name: Nombre de la rama
+              id: rama
+              env:
+                  RAMA: ${{ github.head_ref }}
+              run: |
+                  regex='^((feature|fix|infra|docs|chore)/[0-9]+-[a-z0-9]+(-[a-z0-9]+)*|release-please--.+|dependabot/.+)$'
+                  if [[ ! "$RAMA" =~ $regex ]]; then
+                    echo "::error title=Rama inválida::'$RAMA' no cumple tipo/<número-de-ticket>-descripcion-corta (tipos: feature, fix, infra, docs, chore)"
+                    exit 1
+                  fi
+
+            - name: Título del PR (Conventional Commits)
+              id: titulo
+              if: ${{ !cancelled() }}
+              env:
+                  TITULO: ${{ github.event.pull_request.title }}
+              run: |
+                  regex='^(feat|fix|perf|refactor|docs|test|build|ci|chore|revert)(\([a-z0-9._-]+\))?!?: .+[^.]$'
+                  if [[ ! "$TITULO" =~ $regex ]] || [ "${#TITULO}" -gt 72 ]; then
+                    echo "::error title=Título inválido::'$TITULO' debe ser tipo(alcance): descripción, de hasta 72 caracteres y sin punto final"
+                    exit 1
+                  fi
+
+            - name: PR enlazado a un ticket
+              id: ticket
+              if: ${{ !cancelled() && !startsWith(github.head_ref, 'release-please--') && !startsWith(github.head_ref, 'dependabot/') }}
+              env:
+                  CUERPO: ${{ github.event.pull_request.body }}
+              run: |
+                  if ! grep -Eiq '\b(close[sd]?|fix(e[sd])?|resolve[sd]?|refs?)\b +([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9]+' <<< "$CUERPO"; then
+                    echo "::error title=Sin ticket::La descripción debe incluir 'Closes <org>/<repo>#<número>' (o 'Refs ...' si el PR solo avanza el ticket y debe seguir abierto)"
+                    exit 1
+                  fi
+
+            - name: Resumen
+              if: ${{ always() }}
+              env:
+                  RAMA: ${{ steps.rama.outcome }}
+                  TITULO: ${{ steps.titulo.outcome }}
+                  TICKET: ${{ steps.ticket.outcome }}
+              run: |
+                  icono() { case "$1" in success) echo "✅ cumple";; failure) echo "❌ no cumple";; skipped) echo "➖ no aplica";; *) echo "$1";; esac; }
+                  {
+                    echo "## Validación del PR"
+                    echo ""
+                    echo "| Regla | Resultado |"
+                    echo "| --- | --- |"
+                    echo "| Nombre de la rama | $(icono "$RAMA") |"
+                    echo "| Título (Conventional Commits) | $(icono "$TITULO") |"
+                    echo "| Ticket enlazado | $(icono "$TICKET") |"
+                  } >> "$GITHUB_STEP_SUMMARY"
