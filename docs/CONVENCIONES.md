@@ -81,5 +81,5 @@ Decisión: cada repositorio que se libera se versiona **por separado**, con su p
 ## 5. Cómo se valida
 
 - Hoy: lista de verificación en la plantilla de PR y revisión humana.
-- Próximamente: workflow reutilizable que falla si la rama, el título del PR o los commits no cumplen (ticket de validación).
+- En cada PR: el workflow reutilizable `pr-validation.yml` falla si la rama, el título o el enlace al ticket no cumplen. Guía de adopción: [pr-validation.md](pr-validation.md).
 - Localmente: hook de `commitlint` con Husky para que el commit mal escrito no salga de la máquina.
