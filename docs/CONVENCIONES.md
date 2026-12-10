@@ -84,3 +84,25 @@ Decisión: cada repositorio que se libera se versiona **por separado**, con su p
 - En cada PR: el workflow reutilizable `pr-validation.yml` falla si la rama, el título o el enlace al ticket no cumplen. Guía de adopción: [pr-validation.md](pr-validation.md).
 - Seguridad: el workflow reutilizable `security-checks.yml` ejecuta Trivy (dependencias y secretos) y SonarQube. Guía de adopción: [security-checks.md](security-checks.md).
 - Localmente: hook de `commitlint` con Husky para que el commit mal escrito no salga de la máquina.
+
+## 6. Equipos y roles
+
+En la organización hay dos tipos de equipo. Una persona puede estar en varios.
+
+| Tipo  | Equipos                                          | Para qué sirven                                                                 |
+| ----- | ------------------------------------------------ | ------------------------------------------------------------------------------- |
+| Nivel | `isc-trainees`, `isc-supervisors`                | Acceso base a los repos de producto y quién puede aprobar.                      |
+| Rol   | `isc-developers`, `isc-devops`, `isc-qa`         | A quién mencionar o pedir revisión según el tema, y quién hace cada función.    |
+
+- **`isc-developers`:** desarrollo de producto.
+- **`isc-devops`:** infraestructura, CI/CD y Dokploy. Revisa los cambios de workflows y de despliegue.
+- **`isc-qa`:** pruebas y aprobación de QA. Es quien aprueba el primer paso de un despliegue a producción (el tester).
+- **`isc-supervisors`:** aprueba el segundo paso de un despliegue a producción y puede lanzar un hotfix de emergencia.
+
+Reglas:
+
+- **Mencionar el equipo, no a una persona.** En un PR de infraestructura se pide revisión a `@Integrity-Solutions-Consulting/isc-devops`; en uno que cambia pruebas, a `@Integrity-Solutions-Consulting/isc-qa`.
+- **Los equipos de rol no dan permisos por sí solos.** Hoy los repos de infraestructura (`isc-infra`, `.github` y los de despliegue) son de solo lectura para casi todos. Quien necesite subir ramas a uno de ellos pide que se le dé `write` y lo justifica en el ticket.
+- **Aprobadores de despliegue.** La acción de aprobación no admite un equipo sin una GitHub App, así que las personas se escriben como usuarios en el workflow del repo y hay que actualizar esa lista si cambia el equipo.
+- **Quién lanza no se aprueba.** Quien lanza un despliegue a producción no puede aprobarlo.
+- En el plan Free de GitHub no hay protección de ramas ni CODEOWNERS con revisión obligatoria en repos privados: estas reglas se apoyan en el proceso y en el rastro (tickets, issues de aprobación y Deployments), no en un bloqueo técnico.
