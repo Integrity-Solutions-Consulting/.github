@@ -1,0 +1,46 @@
+name: Mención al equipo en el PR (reutilizable)
+
+# Workflow reutilizable de la organización. Al abrir un PR comenta mencionando al EQUIPO responsable (no a cada
+# persona), para saber de un vistazo qué equipo es y que le llegue el aviso.
+# Se usa una mención y no una petición de revisión porque GitHub ignora la petición a un equipo que no tiene
+# permiso de escritura en el repositorio, y a los equipos de rol no se les da. Ver docs/CONVENCIONES.md.
+# Guía de adopción: docs/pr-equipo.md
+on:
+    workflow_call:
+        inputs:
+            equipo:
+                description: Slug del equipo a mencionar, sin la organización (por ejemplo isc-devops).
+                type: string
+                required: true
+            motivo:
+                description: Texto corto que explica qué revisa ese equipo.
+                type: string
+                required: false
+                default: ""
+
+permissions:
+    pull-requests: write
+
+jobs:
+    avisar:
+        name: avisar-al-equipo
+        if: ${{ !github.event.pull_request.draft }}
+        runs-on: ubuntu-latest
+        steps:
+            - name: Mencionar al equipo
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  REPO: ${{ github.repository }}
+                  PR: ${{ github.event.pull_request.number }}
+                  ORG: ${{ github.repository_owner }}
+                  EQUIPO: ${{ inputs.equipo }}
+                  MOTIVO: ${{ inputs.motivo }}
+              run: |
+                  if ! [[ "$EQUIPO" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]]; then
+                    echo "::error title=Equipo inválido::'$EQUIPO' no es un slug de equipo."
+                    exit 1
+                  fi
+                  texto="Revisión solicitada al equipo @$ORG/$EQUIPO"
+                  [ -n "$MOTIVO" ] && texto="$texto ($MOTIVO)"
+                  gh pr comment "$PR" --repo "$REPO" --body "$texto."
+                  echo "Equipo $EQUIPO mencionado en el PR $PR."

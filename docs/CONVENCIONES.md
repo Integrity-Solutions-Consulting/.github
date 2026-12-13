@@ -101,8 +101,8 @@ En la organización hay dos tipos de equipo. Una persona puede estar en varios.
 
 Reglas:
 
-- **Mencionar el equipo, no a una persona.** En un PR de infraestructura se pide revisión a `@Integrity-Solutions-Consulting/isc-devops`; en uno que cambia pruebas, a `@Integrity-Solutions-Consulting/isc-qa`.
+- **Mencionar el equipo, no a una persona.** Al abrir un PR se menciona automáticamente al equipo responsable (`@Integrity-Solutions-Consulting/isc-devops` en infraestructura, `…/isc-developers` en producto, `…/isc-qa` en pruebas) con el workflow reutilizable `pr-team-mention.yml`: [pr-equipo.md](pr-equipo.md). No se *pide la revisión* al equipo, porque GitHub lo ignora si el equipo no tiene escritura en el repo.
 - **Los equipos de rol no dan permisos por sí solos.** Hoy los repos de infraestructura (`isc-infra`, `.github` y los de despliegue) son de solo lectura para casi todos. Quien necesite subir ramas a uno de ellos pide que se le dé `write` y lo justifica en el ticket.
-- **Aprobadores de despliegue.** La acción de aprobación no admite un equipo sin una GitHub App, así que las personas se escriben como usuarios en el workflow del repo y hay que actualizar esa lista si cambia el equipo.
+- **Aprobadores de despliegue.** La acción de aprobación no admite un equipo sin una GitHub App, así que las personas se escriben como usuarios en el workflow del repo y hay que actualizar esa lista si cambia el equipo. El issue de aprobación nombra al equipo responsable (`isc-qa` para el tester, `isc-supervisors` para el segundo paso).
 - **Quién lanza no se aprueba.** Quien lanza un despliegue a producción no puede aprobarlo.
 - En el plan Free de GitHub no hay protección de ramas ni CODEOWNERS con revisión obligatoria en repos privados: estas reglas se apoyan en el proceso y en el rastro (tickets, issues de aprobación y Deployments), no en un bloqueo técnico.
