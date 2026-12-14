@@ -106,3 +106,7 @@ Reglas:
 - **Aprobadores de despliegue.** La acción de aprobación no admite un equipo sin una GitHub App, así que las personas se escriben como usuarios en el workflow del repo y hay que actualizar esa lista si cambia el equipo. El issue de aprobación nombra al equipo responsable (`isc-qa` para el tester, `isc-supervisors` para el segundo paso).
 - **Quién lanza no se aprueba.** Quien lanza un despliegue a producción no puede aprobarlo.
 - En el plan Free de GitHub no hay protección de ramas ni CODEOWNERS con revisión obligatoria en repos privados: estas reglas se apoyan en el proceso y en el rastro (tickets, issues de aprobación y Deployments), no en un bloqueo técnico.
+
+## 7. Vencimientos
+
+- Todo lo que caduca (tokens, claves de API, certificados) se anota con su fecha. Los repos que lo necesiten pueden usar el workflow reutilizable `vencimientos.yml`, que abre un issue 14 días antes: [vencimientos.md](vencimientos.md). Es opcional.
