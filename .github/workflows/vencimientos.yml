@@ -1,0 +1,124 @@
+name: Recordatorio de vencimientos (reutilizable)
+
+# Workflow reutilizable y OPCIONAL de la organización. Avisa con un issue cuando se acerca la caducidad de
+# algo (un token, una clave, un certificado) listado en un archivo JSON del repo que lo llama.
+# Si el repo no tiene ese archivo, no hace nada y no falla: solo lo usan los repos que lo necesitan.
+# Guía de adopción: docs/vencimientos.md
+on:
+    workflow_call:
+        inputs:
+            archivo:
+                description: Ruta del JSON de vencimientos dentro del repo que llama.
+                type: string
+                required: false
+                default: .github/vencimientos.json
+            dias_aviso:
+                description: Se avisa cuando faltan este número de días o menos (y también si ya venció).
+                type: number
+                required: false
+                default: 14
+            responsables:
+                description: Usuarios de GitHub separados por comas a los que se asigna y menciona si el elemento no indica los suyos.
+                type: string
+                required: false
+                default: ""
+            simulacro:
+                description: Si es true solo muestra qué avisaría, sin crear issues.
+                type: boolean
+                required: false
+                default: false
+            fecha_hoy:
+                description: Fecha a usar como hoy (AAAA-MM-DD), solo para probar. Vacía usa la fecha real.
+                type: string
+                required: false
+                default: ""
+
+permissions:
+    contents: read
+    issues: write
+
+jobs:
+    avisar:
+        name: avisar-vencimientos
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v7
+
+            - name: Revisar los vencimientos
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  REPO: ${{ github.repository }}
+                  ARCHIVO: ${{ inputs.archivo }}
+                  DIAS_AVISO: ${{ inputs.dias_aviso }}
+                  RESPONSABLES: ${{ inputs.responsables }}
+                  SIMULACRO: ${{ inputs.simulacro }}
+                  FECHA_HOY: ${{ inputs.fecha_hoy }}
+              run: |
+                  set -euo pipefail
+                  if [ ! -f "$ARCHIVO" ]; then
+                    echo "::notice title=Sin vencimientos::No existe $ARCHIVO: este repo no usa recordatorios de vencimientos."
+                    exit 0
+                  fi
+                  if ! jq -e 'type == "array"' "$ARCHIVO" > /dev/null; then
+                    echo "::error title=Archivo inválido::$ARCHIVO debe ser una lista JSON de vencimientos."
+                    exit 1
+                  fi
+                  hoy="${FECHA_HOY:-$(date -u +%F)}"
+                  hoy_s=$(date -u -d "$hoy" +%s) || { echo "::error title=Fecha inválida::fecha_hoy debe ser AAAA-MM-DD."; exit 1; }
+                  [ "$SIMULACRO" = true ] || gh label create vencimiento --color FBCA04 --description "Algo caduca pronto y hay que rotarlo o renovarlo" --repo "$REPO" 2> /dev/null || true
+
+                  resumen="## Vencimientos (hoy: $hoy)"$'\n\n'"| Elemento | Caduca | Días | Resultado |"$'\n'"| --- | --- | --- | --- |"$'\n'
+                  total=$(jq length "$ARCHIVO")
+                  for i in $(seq 0 $((total - 1))); do
+                    id=$(jq -r ".[$i].id // empty" "$ARCHIVO")
+                    nombre=$(jq -r ".[$i].nombre // empty" "$ARCHIVO")
+                    fecha=$(jq -r ".[$i].fecha // empty" "$ARCHIVO")
+                    if [ -z "$id" ] || [ -z "$nombre" ] || [ -z "$fecha" ]; then
+                      echo "::error title=Elemento incompleto::El elemento $i de $ARCHIVO necesita id, nombre y fecha."
+                      exit 1
+                    fi
+                    fecha_s=$(date -u -d "$fecha" +%s) || { echo "::error title=Fecha inválida::$id: la fecha '$fecha' debe ser AAAA-MM-DD."; exit 1; }
+                    dias=$(( (fecha_s - hoy_s) / 86400 ))
+                    if [ "$dias" -gt "$DIAS_AVISO" ]; then
+                      echo "$id: faltan $dias días, aún no toca avisar."
+                      resumen+="| $nombre | $fecha | $dias | Aún no toca |"$'\n'
+                      continue
+                    fi
+                    marca="<!-- vencimiento:$id:$fecha -->"
+                    # Una vez por elemento y fecha: si ya hubo un aviso (abierto o cerrado) no se repite. Al renovar, se cambia la fecha del archivo.
+                    ya=$(gh issue list --repo "$REPO" --state all --label vencimiento --limit 300 --json body | jq --arg m "$marca" '[.[] | select(.body | contains($m))] | length' 2> /dev/null || echo 0)
+                    if [ "$ya" -gt 0 ]; then
+                      echo "$id: ya se avisó para $fecha."
+                      resumen+="| $nombre | $fecha | $dias | Ya avisado |"$'\n'
+                      continue
+                    fi
+                    resp=$(jq -r ".[$i].responsables // [] | join(\",\")" "$ARCHIVO")
+                    resp="${resp:-$RESPONSABLES}"
+                    menciones=""
+                    IFS=, read -ra personas <<< "$resp"
+                    for u in "${personas[@]}"; do [ -n "$u" ] && menciones="$menciones @$u"; done
+                    ticket=$(jq -r ".[$i].ticket // empty" "$ARCHIVO")
+                    pasos=$(jq -r ".[$i].pasos // empty" "$ARCHIVO")
+                    if [ "$dias" -lt 0 ]; then estado="**VENCIDO hace $(( -dias )) días**"; else estado="caduca en **$dias días**"; fi
+                    titulo="[Vencimiento] $nombre: caduca el $fecha"
+                    cuerpo="$marca"$'\n'"**$nombre** $estado ($fecha)."$'\n'
+                    [ -n "$menciones" ] && cuerpo+=$'\n'"Aviso a:$menciones"$'\n'
+                    [ -n "$ticket" ] && cuerpo+=$'\n'"Ticket: $ticket"$'\n'
+                    [ -n "$pasos" ] && cuerpo+=$'\n'"### Qué hacer"$'\n'"$pasos"$'\n'
+                    cuerpo+=$'\n'"Al renovarlo, actualiza la \`fecha\` de \`$id\` en \`$ARCHIVO\` y cierra este issue. Si se cierra sin cambiar la fecha, no se vuelve a avisar por esa fecha."
+                    if [ "$SIMULACRO" = true ]; then
+                      echo "SIMULACRO: se crearía el issue «$titulo» (asignados:${menciones:- ninguno})."
+                      resumen+="| $nombre | $fecha | $dias | Simulacro: se avisaría |"$'\n'
+                      continue
+                    fi
+                    asignados="${resp// /}"
+                    if [ -n "$asignados" ]; then
+                      gh issue create --repo "$REPO" --title "$titulo" --body "$cuerpo" --label vencimiento --assignee "$asignados" > /dev/null \
+                        || gh issue create --repo "$REPO" --title "$titulo" --body "$cuerpo" --label vencimiento > /dev/null
+                    else
+                      gh issue create --repo "$REPO" --title "$titulo" --body "$cuerpo" --label vencimiento > /dev/null
+                    fi
+                    echo "$id: issue creado."
+                    resumen+="| $nombre | $fecha | $dias | Aviso creado |"$'\n'
+                  done
+                  printf '%s' "$resumen" >> "$GITHUB_STEP_SUMMARY"
