@@ -6,7 +6,7 @@ Guía para adoptar el workflow reutilizable `vencimientos.yml`. Abre un issue cu
 
 ## Cómo funciona
 
-1. Cada semana (o cuando se lanza a mano) el repo ejecuta el reutilizable.
+1. Cada día (o cuando se lanza a mano) el repo ejecuta el reutilizable. Si se ejecuta solo una vez por semana, el aviso llega entre 8 y 14 días antes y no justo a los 14; por eso se recomienda a diario.
 2. Lee la lista de vencimientos de un archivo JSON del propio repo.
 3. Para cada elemento que caduque en `dias_aviso` días o menos (14 por defecto), o que ya haya caducado, **crea un issue** en el mismo repo con la etiqueta `vencimiento`, asignado y mencionando a los responsables.
 4. **No repite el aviso** para el mismo elemento y la misma fecha, esté el issue abierto o cerrado. Al renovar, se cambia la `fecha` en el archivo y el siguiente vencimiento avisará de nuevo.
@@ -45,7 +45,7 @@ Las **menciones a personas notifican**; las menciones a un equipo hechas por un 
 name: Vencimientos
 on:
     schedule:
-        - cron: "0 14 * * 1" # lunes 14:00 UTC (09:00 en Ecuador)
+        - cron: "0 14 * * *" # todos los días 14:00 UTC (09:00 en Ecuador)
     workflow_dispatch:
         inputs:
             simulacro:
