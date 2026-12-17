@@ -110,3 +110,32 @@ Reglas:
 ## 7. Vencimientos
 
 - Todo lo que caduca (tokens, claves de API, certificados) se anota con su fecha. Los repos que lo necesiten pueden usar el workflow reutilizable `vencimientos.yml`, que abre un issue 14 días antes: [vencimientos.md](vencimientos.md). Es opcional.
+
+## 8. Tipo y prioridad de los issues
+
+Todo issue lleva un **tipo** y una **prioridad**. Las plantillas de issues los piden y los ponen solos; quien cree un issue de otra forma (por ejemplo con `gh issue create`) debe ponerlos a mano.
+
+### Tipo
+
+Es el tipo de issue de GitHub (_Task_, _Bug_ o _Feature_). Cada plantilla asigna el suyo:
+
+| Plantilla                                 | Tipo      |
+| ----------------------------------------- | --------- |
+| Historia o tarea                          | _Feature_ |
+| Bug                                       | _Bug_     |
+| Tarea de QA, seguridad o infraestructura  | _Task_    |
+
+Los issues que abren los workflows (registro de bajas, revisión de emergencias, avisos de vencimiento) salen como _Task_. Para ponerlo por la API, porque `gh issue create` no tiene opción de tipo: `gh api -X PATCH repos/<org>/<repo>/issues/<número> -f type=Task`.
+
+### Prioridad
+
+| Prioridad | Cuándo                                                                 | Ejemplo                                                   |
+| --------- | ---------------------------------------------------------------------- | --------------------------------------------------------- |
+| **P1**    | Urgente o bloquea a otras personas; se atiende antes que lo demás      | Una credencial a punto de caducar en producción; algo caído |
+| **P2**    | Lo normal; se planifica en el sprint                                   | Una mejora acordada, una guía por escribir                |
+| **P3**    | Puede esperar; se atiende si hay hueco                                 | Una mejora cómoda sin riesgo                              |
+
+- Las plantillas piden la prioridad con **P2 marcada por defecto**.
+- La prioridad del issue se refleja en el campo **Prioridad** del proyecto ISC-INFRA. Hasta que se automatice, quien lleva el tablero la copia al campo al añadir el issue.
+- El bug tiene además **Severidad** (bloqueante, alta, media, baja), que describe el daño; la prioridad indica cuándo se atiende.
+

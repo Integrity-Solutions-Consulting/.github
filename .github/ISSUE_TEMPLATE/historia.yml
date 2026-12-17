@@ -2,6 +2,7 @@ name: Historia o tarea
 description: Trabajo de 1 a 3 días con criterios de aceptación claros
 title: "[Historia] "
 labels: ["historia"]
+type: Feature
 body:
   - type: textarea
     id: contexto
@@ -34,3 +35,15 @@ body:
       description: Si pasa de 3 días, divídela en historias más pequeñas.
     validations:
       required: false
+  - type: dropdown
+    id: prioridad
+    attributes:
+      label: Prioridad
+      description: P1 es urgente o bloquea a otras personas; P2 es lo normal; P3 puede esperar. Define el orden de trabajo en el tablero.
+      options:
+        - P1 - Urgente o bloqueante
+        - P2 - Normal
+        - P3 - Puede esperar
+      default: 1
+    validations:
+      required: true
