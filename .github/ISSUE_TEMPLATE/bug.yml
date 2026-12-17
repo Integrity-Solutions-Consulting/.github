@@ -2,6 +2,7 @@ name: Bug
 description: Algo no funciona como se esperaba
 title: "[Bug] "
 labels: ["bug"]
+type: Bug
 body:
   - type: textarea
     id: descripcion
@@ -52,3 +53,15 @@ body:
       description: Logs o capturas. No incluyas secretos ni datos reales.
     validations:
       required: false
+  - type: dropdown
+    id: prioridad
+    attributes:
+      label: Prioridad
+      description: P1 es urgente o bloquea a otras personas; P2 es lo normal; P3 puede esperar. Define el orden de trabajo en el tablero.
+      options:
+        - P1 - Urgente o bloqueante
+        - P2 - Normal
+        - P3 - Puede esperar
+      default: 1
+    validations:
+      required: true

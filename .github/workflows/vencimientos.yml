@@ -113,11 +113,14 @@ jobs:
                     fi
                     asignados="${resp// /}"
                     if [ -n "$asignados" ]; then
-                      gh issue create --repo "$REPO" --title "$titulo" --body "$cuerpo" --label vencimiento --assignee "$asignados" > /dev/null \
-                        || gh issue create --repo "$REPO" --title "$titulo" --body "$cuerpo" --label vencimiento > /dev/null
+                      url=$(gh issue create --repo "$REPO" --title "$titulo" --body "$cuerpo" --label vencimiento --assignee "$asignados" \
+                        || gh issue create --repo "$REPO" --title "$titulo" --body "$cuerpo" --label vencimiento)
                     else
-                      gh issue create --repo "$REPO" --title "$titulo" --body "$cuerpo" --label vencimiento > /dev/null
+                      url=$(gh issue create --repo "$REPO" --title "$titulo" --body "$cuerpo" --label vencimiento)
                     fi
+                    # El tipo no se puede indicar al crear el issue con gh: se pone después (isc-infra#151).
+                    gh api -X PATCH "repos/$REPO/issues/${url##*/}" -f type=Task > /dev/null \
+                      || echo "::warning::No se pudo poner el tipo Task al issue ${url##*/}."
                     echo "$id: issue creado."
                     resumen+="| $nombre | $fecha | $dias | Aviso creado |"$'\n'
                   done

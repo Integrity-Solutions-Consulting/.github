@@ -2,6 +2,7 @@ name: Tarea de QA, seguridad o infraestructura
 description: Plan de pruebas, revisión de seguridad o trabajo de infraestructura
 title: "[QA/Seguridad/Infra] "
 labels: ["qa-seguridad"]
+type: Task
 body:
   - type: dropdown
     id: tipo
@@ -44,3 +45,15 @@ body:
       description: Resultados, capturas o reportes que se adjuntarán.
     validations:
       required: false
+  - type: dropdown
+    id: prioridad
+    attributes:
+      label: Prioridad
+      description: P1 es urgente o bloquea a otras personas; P2 es lo normal; P3 puede esperar. Define el orden de trabajo en el tablero.
+      options:
+        - P1 - Urgente o bloqueante
+        - P2 - Normal
+        - P3 - Puede esperar
+      default: 1
+    validations:
+      required: true
