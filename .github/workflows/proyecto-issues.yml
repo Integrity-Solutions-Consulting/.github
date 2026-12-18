@@ -1,0 +1,96 @@
+# Workflow reutilizable: añade un issue al tablero (GitHub Project) del equipo,
+# lo deja en el estado inicial y copia la prioridad del formulario al campo
+# nativo Priority de la organización. Basado en isc-infra/proyecto-prioridad.yml.
+# Uso y ejemplo de llamada: docs/proyecto-issues.md.
+name: Proyecto y prioridad (reutilizable)
+
+on:
+  workflow_call:
+    inputs:
+      proyecto:
+        description: Id del GitHub Project (PVT_...)
+        type: string
+        required: true
+      campo-estado:
+        description: Id del campo Status del proyecto (PVTSSF_...)
+        type: string
+        required: true
+      estado-inicial:
+        description: Id de la opción de Status en la que entra el issue (p. ej. "Por hacer")
+        type: string
+        required: true
+      app-client-id:
+        description: Client ID de la GitHub App con permiso sobre proyectos e issues
+        type: string
+        required: true
+      issue:
+        description: Número de un issue existente (solo para pruebas con workflow_dispatch)
+        type: string
+        required: false
+        default: ""
+      campo-prioridad:
+        description: Id del campo nativo Priority de la organización
+        type: string
+        required: false
+        default: "34038610"
+    secrets:
+      app-key:
+        description: Clave privada de la GitHub App
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  tablero:
+    name: tablero
+    runs-on: ubuntu-latest
+    steps:
+      - id: app
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ inputs.app-client-id }}
+          private-key: ${{ secrets.app-key }}
+          owner: ${{ github.repository_owner }}
+
+      - name: Añadir al tablero y fijar la prioridad
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          REPO: ${{ github.repository }}
+          NUM: ${{ github.event.issue.number || inputs.issue }}
+          PROYECTO: ${{ inputs.proyecto }}
+          CAMPO_ESTADO: ${{ inputs.campo-estado }}
+          ESTADO_INICIAL: ${{ inputs.estado-inicial }}
+          CAMPO_PRIORIDAD: ${{ inputs.campo-prioridad }}
+        run: |
+          set -euo pipefail
+          if [ -z "$NUM" ]; then
+            echo "::error title=Sin issue::No hay evento de issue ni número de issue en la entrada 'issue'."
+            exit 1
+          fi
+          issue=$(gh api "repos/$REPO/issues/$NUM")
+          nodo=$(jq -r '.node_id' <<<"$issue")
+          cuerpo=$(jq -r '.body // ""' <<<"$issue")
+
+          # Prioridad: primera línea con texto tras "### Prioridad"; ejemplo "P1 - Urgente o bloqueante".
+          prio=$(printf '%s\n' "$cuerpo" | tr -d '\r' | awk '/^### Prioridad/{f=1;next} f&&NF{print;exit}' | grep -oE '^P[123]' || true)
+
+          # 1) Añadir al tablero y dejar el estado inicial.
+          item=$(gh api graphql \
+            -f query='mutation($p:ID!,$c:ID!){addProjectV2ItemById(input:{projectId:$p,contentId:$c}){item{id}}}' \
+            -f p="$PROYECTO" -f c="$nodo" -q '.data.addProjectV2ItemById.item.id')
+          echo "Issue $REPO#$NUM añadido al tablero."
+          gh api graphql \
+            -f query='mutation($p:ID!,$i:ID!,$f:ID!,$o:String!){updateProjectV2ItemFieldValue(input:{projectId:$p,itemId:$i,fieldId:$f,value:{singleSelectOptionId:$o}}){projectV2Item{id}}}' \
+            -f p="$PROYECTO" -f i="$item" -f f="$CAMPO_ESTADO" -f o="$ESTADO_INICIAL" > /dev/null
+          echo "Estado inicial fijado."
+
+          # 2) Fijar Priority sin reemplazar los demás campos del issue.
+          if [ -n "$prio" ]; then
+            jq -n --argjson f "$CAMPO_PRIORIDAD" --arg v "$prio" \
+              '{issue_field_values: [{field_id: $f, value: $v}]}' \
+              | gh api -X POST "repos/$REPO/issues/$NUM/issue-field-values" --input - > /dev/null
+            echo "Prioridad: $prio."
+          else
+            echo "El issue no trae una prioridad P1, P2 o P3 reconocible: no se modifica Priority."
+          fi
