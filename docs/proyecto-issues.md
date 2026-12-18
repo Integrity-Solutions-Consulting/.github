@@ -2,7 +2,7 @@
 
 `proyecto-issues.yml` añade cada issue nuevo de un repo al tablero (GitHub Project) de su equipo, lo deja en el estado inicial (normalmente _Por hacer_) y copia la prioridad que se eligió en el formulario al campo nativo **Priority** de la organización.
 
-Lo usan `rps-backend` y `rps-frontend` con el tablero ISC-RPS ([rps-backend#39](https://github.com/Integrity-Solutions-Consulting/rps-backend/issues/39)). `isc-infra` tiene su propia copia (`proyecto-prioridad.yml`) con la misma lógica.
+Lo usan `isc-rps-backend` y `isc-rps-frontend` con el tablero ISC-RPS ([isc-rps-backend#39](https://github.com/Integrity-Solutions-Consulting/isc-rps-backend/issues/39)). `isc-infra` tiene su propia copia (`proyecto-prioridad.yml`) con la misma lógica.
 
 ## Requisitos en el repo que lo llama
 
