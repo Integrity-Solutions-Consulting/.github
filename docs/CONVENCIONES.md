@@ -84,6 +84,7 @@ Decisión: cada repositorio que se libera se versiona **por separado**, con su p
 - En cada PR: el workflow reutilizable `pr-validation.yml` falla si la rama, el título o el enlace al ticket no cumplen. Guía de adopción: [pr-validation.md](pr-validation.md).
 - Seguridad: el workflow reutilizable `security-checks.yml` ejecuta Trivy (dependencias y secretos) y SonarQube. Guía de adopción: [security-checks.md](security-checks.md).
 - Localmente: hook de `commitlint` con Husky para que el commit mal escrito no salga de la máquina.
+- **Arquitectura:** los servicios declaran su perfil en `.arquitectura.yml` y el workflow reutilizable `arquitectura.yml` comprueba la estructura de carpetas y las reglas de dependencia entre capas ([guía](arquitectura/README.md)).
 
 ## 6. Equipos y roles
 

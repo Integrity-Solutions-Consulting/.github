@@ -1,0 +1,47 @@
+# Perfil de arquitectura: .NET con vertical slicing y arquitectura hexagonal por slice.
+# Lo usa arquitectura/scripts/validar-estructura.py. Guía: docs/arquitectura/dotnet.md
+nombre: dotnet-vertical-hexagonal
+descripcion: Vertical slicing con capas Domain, Application, Infrastructure y Presentation en cada slice
+
+# Carpetas que deben existir bajo la raíz del código (la "raiz" de .arquitectura.yml).
+carpetas_raiz:
+  - Features
+  - Shared
+  - Infrastructure
+
+# Cada subcarpeta de Features es un slice.
+slices:
+  contenedor: Features
+  capas_obligatorias:
+    - Domain
+    - Application
+    - Infrastructure
+    - Presentation
+  # Archivo de registro del slice. {slice} se sustituye por el nombre de la carpeta.
+  archivo_modulo: "{slice}Module.cs"
+  # Subcarpetas permitidas dentro de cada capa. Una capa sin entrada admite cualquier subcarpeta.
+  subcarpetas_permitidas:
+    Domain: []
+    Application: [Commands, Queries, Validators, Ports]
+    Infrastructure: [Repositories, Gateways]
+    Presentation: [Rest, Soap, Web]
+  # Nombre obligatorio de los archivos .cs según la carpeta (expresión regular sobre el nombre del archivo).
+  nombres_de_archivo:
+    Application/Commands: '^[A-Z][A-Za-z0-9]*(Command|CommandHandler)\.cs$'
+    Application/Queries: '^[A-Z][A-Za-z0-9]*(Query|QueryHandler|Response)\.cs$'
+    Application/Validators: '^[A-Z][A-Za-z0-9]*Validator\.cs$'
+    Application/Ports: '^I[A-Z][A-Za-z0-9]*\.cs$'
+    Infrastructure/Repositories: '^[A-Z][A-Za-z0-9]*Repository\.cs$'
+
+# Código compartido entre slices: se organiza con las mismas capas (sin Infrastructure, que es transversal en la raíz).
+compartido:
+  carpeta: Shared
+  capas_permitidas:
+    - Domain
+    - Application
+    - Presentation
+
+# Reglas de dependencia entre capas: las comprueba la herramienta del lenguaje, no este script.
+dependencias:
+  herramienta: ArchUnitNET (xUnit)
+  comando: dotnet test

@@ -1,0 +1,105 @@
+name: Arquitectura (reutilizable)
+
+# Workflow reutilizable de la organización. Comprueba que un repo cumple su perfil de arquitectura:
+#   1. estructura de carpetas y nombres (arquitectura/scripts/validar-estructura.py, igual para todos los lenguajes),
+#   2. reglas de dependencia entre capas, con la herramienta del lenguaje (en .NET, pruebas de ArchUnitNET).
+# El repo declara su perfil en .arquitectura.yml. Guía de adopción: docs/arquitectura/README.md
+on:
+  workflow_call:
+    inputs:
+      informativo:
+        description: Informa de los problemas sin hacer fallar el check (para adoptar el perfil poco a poco)
+        type: boolean
+        required: false
+        default: false
+      ref-reglas:
+        description: Rama o etiqueta de Integrity-Solutions-Consulting/.github de donde se toman perfiles y scripts
+        type: string
+        required: false
+        default: main
+
+permissions:
+  contents: read
+
+jobs:
+  estructura:
+    name: estructura
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Traer perfiles y validador de la organización
+        uses: actions/checkout@v7
+        with:
+          repository: Integrity-Solutions-Consulting/.github
+          ref: ${{ inputs.ref-reglas }}
+          path: .reglas-org
+          sparse-checkout: arquitectura
+          persist-credentials: false
+
+      - name: Validar estructura de carpetas
+        env:
+          INFORMATIVO: ${{ inputs.informativo }}
+        run: |
+          set -euo pipefail
+          python3 -m venv /tmp/venv-arq
+          /tmp/venv-arq/bin/pip install --quiet pyyaml
+          args=(--repo . --perfiles .reglas-org/arquitectura/perfiles)
+          [ "$INFORMATIVO" = "true" ] && args+=(--informativo)
+          /tmp/venv-arq/bin/python -I .reglas-org/arquitectura/scripts/validar-estructura.py "${args[@]}"
+
+  dependencias:
+    name: dependencias
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Leer .arquitectura.yml
+        id: config
+        run: |
+          set -euo pipefail
+          python3 -m venv /tmp/venv-arq
+          /tmp/venv-arq/bin/pip install --quiet pyyaml
+          /tmp/venv-arq/bin/python -I - <<'PY' >> "$GITHUB_OUTPUT"
+          import re, yaml
+          c = yaml.safe_load(open(".arquitectura.yml", encoding="utf-8")) or {}
+          perfil = str(c.get("perfil", ""))
+          pruebas = str(c.get("pruebas_arquitectura", ""))
+          dotnet = str(c.get("dotnet_version", "10.0.x"))
+          # Solo rutas y versiones simples: estos valores pasan a la línea de comandos.
+          ok = lambda v, p: bool(re.fullmatch(p, v))
+          perfil = perfil if ok(perfil, r"[a-z0-9-]+") else ""
+          pruebas = pruebas if ok(pruebas, r"[A-Za-z0-9_./-]+") and ".." not in pruebas else ""
+          dotnet = dotnet if ok(dotnet, r"[0-9]+\.[0-9]+\.[0-9x]+") else "10.0.x"
+          print("perfil=" + perfil)
+          print("pruebas=" + pruebas)
+          print("dotnet=" + dotnet)
+          PY
+
+      - name: Sin pruebas de dependencias declaradas
+        if: steps.config.outputs.pruebas == ''
+        run: echo "::warning title=Arquitectura::.arquitectura.yml no declara 'pruebas_arquitectura'; no se comprueban las dependencias entre capas."
+
+      - uses: actions/setup-dotnet@v6
+        if: startsWith(steps.config.outputs.perfil, 'dotnet-') && steps.config.outputs.pruebas != ''
+        with:
+          dotnet-version: ${{ steps.config.outputs.dotnet }}
+
+      - name: Pruebas de arquitectura (.NET, ArchUnitNET)
+        if: startsWith(steps.config.outputs.perfil, 'dotnet-') && steps.config.outputs.pruebas != ''
+        env:
+          PRUEBAS: ${{ steps.config.outputs.pruebas }}
+          INFORMATIVO: ${{ inputs.informativo }}
+        run: |
+          set -uo pipefail
+          dotnet test "$PRUEBAS" --logger "console;verbosity=normal"
+          codigo=$?
+          if [ $codigo -ne 0 ] && [ "$INFORMATIVO" = "true" ]; then
+              echo "::warning title=Arquitectura::Las pruebas de dependencias fallan (modo informativo)."
+              exit 0
+          fi
+          exit $codigo
