@@ -156,3 +156,24 @@ Formato: `isc-<producto>-<componente>`, en minúsculas y con guiones.
 Ejemplos: `isc-rps-backend`, `isc-rps-frontend`, `isc-infra-keycloak`. Excepciones: `.github` (nombre fijo de GitHub para la configuración de la organización).
 
 **Al renombrar un repo** GitHub redirige los enlaces y los `git clone` antiguos, pero no corrige lo que guarda el nombre por su cuenta: plataformas de despliegue conectadas al repo, nombres de imagen derivados de `github.repository` y los remotos de los clones locales. Revisa cada uno antes de dar el cambio por terminado.
+
+## 10. Código: identificadores en inglés
+
+Todo identificador de código va en **inglés**, sea cual sea el lenguaje: clases, métodos, variables, constantes, namespaces o paquetes, carpetas de código y nombres de campos de los contratos nuevos (JSON). Comentarios, documentación y mensajes al usuario van en **español**. Nada de mezclas (`CrearFeriadoHandler`, `getFeriados`).
+
+```
+código ─────────────────────────▶ inglés     HolidayResponse, CreateHolidayCommandHandler
+comentarios, docs, mensajes ────▶ español    "La fecha es obligatoria."
+contrato externo ya en español ─▶ se mapea   HasColumnName("fecha"), [JsonPropertyName("fecha")]
+```
+
+- Los nombres de tablas y columnas existentes, y los contratos JSON que ya consumen otros, no se renombran: se mapean desde el código en inglés.
+- En una migración, el código heredado conserva sus nombres hasta que se retire; el código nuevo nace en inglés.
+- Ejemplos en .NET: [perfil .NET](arquitectura/dotnet.md#nombres-el-código-en-inglés).
+
+## 11. Arquitectura y migraciones
+
+- Estructura y reglas de dependencia: [arquitectura de los servicios](arquitectura/README.md), con un perfil por lenguaje ([.NET](arquitectura/dotnet.md)).
+- Contrato de las API .NET (versión, `{ data, metadata }`, errores RFC 9457): [contrato de la API](arquitectura/dotnet-api.md).
+- Salud, resiliencia y seguridad: [aspectos transversales](arquitectura/dotnet-transversal.md).
+- Sustituir un sistema heredado por partes: [migración Strangler Fig por versión](migracion/strangler-fig.md).
