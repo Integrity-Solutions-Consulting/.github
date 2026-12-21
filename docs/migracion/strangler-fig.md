@@ -100,13 +100,14 @@ Fase 1:
 - [ ] `src/Features/<Slice>` con las cuatro capas y `<Slice>Module.cs` ([perfil .NET](../arquitectura/dotnet.md)).
 - [ ] Pruebas unitarias de validadores y handlers escritas antes del código.
 - [ ] Endpoints v2 con la misma ruta pública que v1, documentados en OpenAPI (respuestas y errores).
+- [ ] Cada endpoint v2 declara su permiso (`.RequirePermission(...)` o `.AllowAnyAuthenticatedUser()`) y la matriz de permisos está regenerada ([seguridad](../arquitectura/dotnet-transversal.md#seguridad-como-aspectos)).
 - [ ] Línea en `AddFeatures`, en `UseMapEndpoints` (v1 y v2) y comentario en `Program.cs`.
 - [ ] Pruebas de arquitectura en verde (el código nuevo no usa el legado).
 
 Fase 2:
 
 - [ ] Mismos datos en v1 y v2 para los mismos casos.
-- [ ] Mismos 401 y 403 con usuarios de distintos roles.
+- [ ] Mismos 401 y 403 con usuarios de distintos roles: prueba de paridad v1/v2 en `tests/Integration/Authorization`.
 - [ ] Errores con `application/problem+json`.
 
 Fase 3:
