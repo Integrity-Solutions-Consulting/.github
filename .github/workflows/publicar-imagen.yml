@@ -163,10 +163,18 @@ jobs:
                   n=$(jq '.manifests | length' "$OCI/index.json")
                   [ "$n" = 1 ] || { echo "::error::Se esperaba una sola imagen en el layout OCI y hay $n"; exit 1; }
 
+            - name: Carpetas de Trivy
+              run: mkdir -p "$RUNNER_TEMP/trivy-tmp" "$RUNNER_TEMP/trivy-cache"
+
             - name: Analizar la imagen con Trivy
               uses: aquasecurity/trivy-action@v0.36.0
+              env:
+                  # En el runner efímero /tmp es un tmpfs pequeño; las bases de datos de Trivy (incluida la de
+                  # Java, unos cientos de MB) van a la carpeta temporal del job.
+                  TMPDIR: ${{ runner.temp }}/trivy-tmp
               with:
                   input: ${{ runner.temp }}/oci
+                  cache-dir: ${{ runner.temp }}/trivy-cache
                   scanners: vuln
                   severity: ${{ inputs.severidad }}
                   ignore-unfixed: true
