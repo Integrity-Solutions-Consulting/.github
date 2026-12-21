@@ -21,6 +21,10 @@ on:
                 description: Ejecutar el job de SonarQube. false = no arranca (no consume minutos); úsalo mientras el repo no tenga los secretos
                 type: boolean
                 default: true
+            runs-on:
+                description: 'Runner del job trivy, como JSON: "ubuntu-latest" o ["self-hosted","isc-pr"]. Un runner propio no consume minutos; debe ser uno aislado, sin socket de Docker ni privileged'
+                type: string
+                default: '"ubuntu-latest"'
         secrets:
             SONAR_TOKEN:
                 description: Token de SonarQube. Sin él, el job sonarqube se omite con un aviso.
@@ -34,7 +38,7 @@ permissions: {}
 jobs:
     trivy:
         name: trivy
-        runs-on: ubuntu-latest
+        runs-on: ${{ fromJSON(inputs.runs-on) }}
         permissions:
             contents: read
         steps:
