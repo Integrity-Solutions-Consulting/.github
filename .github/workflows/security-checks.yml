@@ -3,7 +3,8 @@ name: Seguridad (reutilizable)
 # Workflow reutilizable de la organización con dos jobs de seguridad:
 #   trivy      busca vulnerabilidades en las dependencias y secretos en el código.
 #   sonarqube  análisis estático y Quality Gate. Se omite con un aviso si el repo no tiene los
-#              secretos SONAR_TOKEN y SONAR_HOST_URL.
+#              secretos SONAR_TOKEN y SONAR_HOST_URL. Con la entrada sonarqube: false ni arranca:
+#              un job saltado no consume minutos (el aviso cuesta 1 minuto facturable por PR).
 # Guía de adopción: docs/security-checks.md
 on:
     workflow_call:
@@ -16,6 +17,10 @@ on:
                 description: Ruta que analiza Trivy
                 type: string
                 default: .
+            sonarqube:
+                description: Ejecutar el job de SonarQube. false = no arranca (no consume minutos); úsalo mientras el repo no tenga los secretos
+                type: boolean
+                default: true
         secrets:
             SONAR_TOKEN:
                 description: Token de SonarQube. Sin él, el job sonarqube se omite con un aviso.
@@ -47,6 +52,7 @@ jobs:
 
     sonarqube:
         name: sonarqube
+        if: ${{ inputs.sonarqube }}
         runs-on: ubuntu-latest
         permissions:
             contents: read

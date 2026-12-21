@@ -32,6 +32,7 @@ Los checks aparecen en el PR como **`seguridad / trivy`** y **`seguridad / sonar
 | ----------- | --------------- | ------------------------------------------------------------- |
 | `severidad` | `CRITICAL,HIGH` | Severidades que hacen fallar a Trivy, separadas por comas.    |
 | `ruta`      | `.`             | Ruta que analiza Trivy.                                       |
+| `sonarqube` | `true`          | `false` = el job de SonarQube ni arranca (no consume minutos). Úsalo mientras el repo no tenga los secretos: el job que solo avisa cuesta 1 minuto facturable por PR. |
 
 ```yaml
 jobs:
