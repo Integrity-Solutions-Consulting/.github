@@ -20,8 +20,8 @@ pr-validation            no (solo lee el PR)             no                    i
 pr-team-mention          no                              token del repo        isc-pr
 security-checks › trivy  lee la rama (no la ejecuta)     no                    isc-pr
 arquitectura             SÍ (compila y prueba)           no                    isc-pr
-calidad-dotnet › pruebas SÍ                              no                    isc-pr, si no usa Testcontainers
-calidad-dotnet › contenedor  necesita Docker             no                    siempre ubuntu-latest
+calidad-dotnet › pruebas SÍ (Testcontainers)            no                    isc-pr (Podman rootless vía DOCKER_HOST)
+calidad-dotnet › contenedor SÍ (construye y arranca)     no                    isc-pr (podman --remote vía CONTAINER_HOST)
 release-please           no                              token de releases     runner de confianza
 proyecto-issues          no                              clave de la GitHub App runner de confianza
 vencimientos             no                              crea issues           runner de confianza
@@ -29,7 +29,7 @@ vencimientos             no                              crea issues           r
 
 - **`isc-pr`** (runner aislado: sin socket de Docker, sin `privileged`, sin red de Dokploy, usuario no root) puede ejecutar código de PRs.
 - Un runner propio **no se reinicia entre jobs**: el código de un PR podría dejar algo instalado que lea los secretos del siguiente job. Por eso, los workflows con secretos (claves de GitHub App, tokens de release) **no** van al mismo runner que los PRs, sino a uno de confianza que solo ejecute `main` y tareas programadas. Mientras no exista, se quedan en `ubuntu-latest`.
-- Los jobs que necesitan Docker (Testcontainers, `docker run`) no pueden ir al runner aislado. Las construcciones de imagen sí, con BuildKit rootless (ver `build-imagen` en `isc-infra-keycloak`).
+- Los jobs que necesitan Docker usan, en el runner aislado, un **Podman rootless** del mismo compose: `DOCKER_HOST`/`CONTAINER_HOST` apuntan a su API (Testcontainers la usa tal cual; la prueba de humo instala `podman-remote` con sha256 verificado). Nada usa el socket de Docker del host. Las construcciones de imagen pueden usar BuildKit rootless (ver `build-imagen` en `isc-infra-keycloak`).
 
 ## Herramientas
 
