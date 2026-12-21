@@ -107,17 +107,57 @@ La regla 8 de las [pruebas de arquitectura](dotnet.md#pruebas-de-dependencias-ar
 
 ## Seguridad como aspectos
 
-La seguridad no se escribe en los endpoints: la aplican middlewares del host, como aspectos (AOP). Por eso v1 y v2 de un slice tienen exactamente los mismos permisos sin repetir código.
+El endpoint **declara** qué exige; un middleware del host lo **aplica**, como un aspecto (AOP). El endpoint no tiene código de seguridad, y v1 y v2 de un slice se comportan igual sin repetirlo.
 
 ```
-              ┌────────── middlewares (una vez para toda la app) ──────────┐
-petición ───▶ │ autenticación ─▶ sesión revocada ─▶ FallbackPolicy ─▶ permiso │ ───▶ endpoint v1
-              │     401              401                401           403   │ ───▶ endpoint v2
-              └────────────────────────────────────────────────────────────┘
-                                        el endpoint solo tiene lógica
+              ┌───────────────── middlewares (una vez para toda la app) ─────────────────┐
+petición ───▶ │ autenticación ─▶ sesión revocada ─▶ FallbackPolicy ─▶ permiso de módulo  │ ───▶ endpoint
+              │     401              401                401              403             │
+              └───────────────────────────────────────────────────────────────┬──────────┘
+                                                                              │ ¿qué módulo?
+                             1. lo DECLARADO en el endpoint (código nuevo) ◀──┤
+                             2. si no declara nada: regla por ruta (legado) ◀─┘
 ```
 
-- `FallbackPolicy` exige sesión en todo. Lo público lo declara explícitamente (`.AllowAnonymous()`: login, salud, documentación).
-- Los permisos por módulo los decide `PermisosModuloMiddleware` según ruta y método, antes del endpoint.
-- Los errores de seguridad también salen en RFC 9457.
-- Próximo paso: permisos declarativos en cada endpoint y matriz verificable ([isc-rps-backend#54](https://github.com/Integrity-Solutions-Consulting/isc-rps-backend/issues/54)), y luego Keycloak.
+- `FallbackPolicy` exige sesión en todo. Lo público lo declara explícitamente: `.AllowAnonymous()` en login, salud y documentación.
+- Los errores de seguridad también salen en RFC 9457 (`403` con `codigo: Permisos.SinAcceso`).
+
+### Permiso declarado en cada endpoint
+
+```csharp
+group.MapGet("/", …).AllowAnyAuthenticatedUser();                              // cualquier sesión
+group.MapPost("/", …).RequirePermission(PermissionModules.Configuration);       // ese módulo (403 sin él)
+group.MapPost("/x", …).RequirePermission(PermissionModules.Employees, PermissionModules.Contracts); // basta con uno
+```
+
+- `PermissionModules` (en `Shared/Presentation`): constantes en inglés cuyos **valores** son los que ya guarda la base (`"configuracion"`). Una prueba unitaria comprueba que coinciden con los del legado.
+- `.RequirePermission(...)` y `.AllowAnyAuthenticatedUser()` solo añaden metadatos al endpoint (`PermissionRequirement`). Quien decide es el middleware.
+- **Todo endpoint v2 debe declarar uno de los dos.** Una prueba de integración recorre los endpoints registrados y falla con el nombre del que no lo hace.
+
+### Una sola función decide, y la matriz sale de ella
+
+```
+PermisosModuloMiddleware.ModulosRequeridos(ruta, método, declarado)
+        │                                   │
+        ├─▶ el middleware la usa en cada petición
+        └─▶ la prueba de la matriz la usa con cada endpoint registrado ─▶ docs/permisos.md
+                                                                          (falla si el archivo no coincide)
+```
+
+- La **matriz** (`docs/permisos.md` en el repo del servicio) lista método × ruta × versión × permiso × origen («declarado» o «regla por ruta»). También muestra las políticas por rol (`+ rol Administrador`).
+- Si cambia un endpoint o una regla y la matriz no, el PR queda en rojo. Para regenerarla: `UPDATE_PERMISSION_MATRIX=1 dotnet test tests/Integration --filter PermissionMatrix`; el cambio de permisos se revisa en el diff.
+- Sirve también de auditoría: en RPS reveló una escritura que cualquier sesión podía hacer ([isc-rps-backend#60](https://github.com/Integrity-Solutions-Consulting/isc-rps-backend/issues/60)).
+
+### Paridad v1/v2
+
+Antes de que el frontend pase un slice a v2, una prueba de integración compara los dos con usuarios reales de la base de prueba:
+
+```
+                        sin token   sesión sin módulos   otro módulo   módulo correcto
+v1 (regla por ruta)        401            403                403          pasa
+v2 (declarado)             401            403                403          pasa      ← deben coincidir
+```
+
+Las peticiones con permiso usan datos inválidos a propósito (400), así se prueba que se pasa la autorización sin crear datos ni llamar a sistemas externos. Implementación: `isc-rps-backend/tests/Integration/Authorization`.
+
+Siguiente paso: Keycloak como proveedor de identidad (isc-rps-backend#32 a #36). Los permisos declarados no cambian; solo cambia de dónde salen la sesión y los roles.
