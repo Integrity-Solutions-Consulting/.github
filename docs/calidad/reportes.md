@@ -127,6 +127,35 @@ merge  ──push──────▶ proyecto isc-rps-backend (panel = release
 
 Para un lenguaje nuevo, el patrón se repite: resultados en JUnit XML, cobertura en el formato que lea Sonar, un resumen en `$GITHUB_STEP_SUMMARY` y la prueba de humo de la imagen. Los scripts de `calidad/scripts` sirven para cualquier proyecto que produzca TRX.
 
+## Ahorrar minutos de Actions
+
+El plan Free incluye 2 000 minutos al mes para **todos** los repos privados de la organización. GitHub factura **por job** y redondea cada uno al minuto superior: un job que solo imprime un aviso cuesta 1 minuto. En diciembre de 2026 se agotaron ([isc-infra#172](https://github.com/Integrity-Solutions-Consulting/isc-infra/issues/172)).
+
+```
+PR que solo cambia docs ──▶ paths-ignore ──▶ el workflow pesado ni arranca (0 min)
+editar título/descripción ─▶ solo la validación del PR (edited); las pruebas no se relanzan
+sin secretos de Sonar ────▶ sonarqube: false ──▶ job saltado (0 min) en vez del aviso (1 min)
+```
+
+1. **Filtro de documentación** en el workflow que llama (solo en `pull_request`; el `push` a la rama principal se deja sin filtro para que SonarQube vea todo):
+
+   ```yaml
+   on:
+     pull_request:
+       branches: [release, main]
+       paths-ignore: ["**/*.md", "docs/**"]
+   ```
+
+   El workflow se salta solo si **todos** los archivos del PR coinciden. Como el plan Free no tiene checks obligatorios, un check que no aparece no bloquea el merge.
+
+2. **El evento `edited` solo para la validación del PR** (`pr-validation.yml`, que revisa título y descripción). Las pruebas, la imagen y los escaneos van en otro workflow con `types: [opened, synchronize, reopened]`.
+
+3. **`sonarqube: false`** en `security-checks.yml` mientras el repo no tenga `SONAR_TOKEN` y `SONAR_HOST_URL`. En `calidad-dotnet.yml`, no pasar `sonar-project-key` tiene el mismo efecto.
+
+4. **`concurrency` con `cancel-in-progress: true`** por PR: si llega otro push, se cancela la ejecución anterior.
+
+Para ver el consumo por repo y mes: `gh api "orgs/Integrity-Solutions-Consulting/settings/billing/usage?year=AAAA&month=M"`.
+
 ## Probar cambios del workflow
 
 El repo que llama puede apuntar a una rama de `.github` antes de integrarla:
