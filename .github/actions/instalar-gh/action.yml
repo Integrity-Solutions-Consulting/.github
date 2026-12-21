@@ -1,0 +1,34 @@
+name: Instalar gh si falta
+description: >-
+  Deja la CLI de GitHub (gh) en el PATH. En ubuntu-latest ya viene y no hace nada; en un runner propio
+  sin gh (por ejemplo isc-pr-runner) descarga la versión fijada, comprueba su sha256 e instala sin root.
+inputs:
+  version:
+    description: Versión de gh, sin la «v»
+    required: false
+    default: "2.108.0"
+  sha256:
+    description: sha256 de gh_<versión>_linux_amd64.tar.gz (el digest que publica GitHub en la release)
+    required: false
+    default: 09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e
+runs:
+  using: composite
+  steps:
+    - name: gh
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        SHA256: ${{ inputs.sha256 }}
+      run: |
+        set -euo pipefail
+        if command -v gh > /dev/null; then
+          echo "gh ya está instalado: $(gh --version | head -1)"
+          exit 0
+        fi
+        dir="$RUNNER_TEMP/gh-$VERSION"
+        mkdir -p "$dir"
+        curl -fsSL -o "$dir/gh.tgz" "https://github.com/cli/cli/releases/download/v$VERSION/gh_${VERSION}_linux_amd64.tar.gz"
+        echo "$SHA256  $dir/gh.tgz" | sha256sum -c -
+        tar -xzf "$dir/gh.tgz" -C "$dir" --strip-components=1
+        echo "$dir/bin" >> "$GITHUB_PATH"
+        "$dir/bin/gh" --version | head -1

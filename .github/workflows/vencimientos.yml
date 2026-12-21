@@ -32,6 +32,11 @@ on:
                 type: string
                 required: false
                 default: ""
+            runs-on:
+                description: 'Runner de los jobs, como JSON: "ubuntu-latest" o ["self-hosted","isc-pr"]. Un runner propio no consume minutos de Actions; debe ser uno aislado (sin socket de Docker ni privileged)'
+                type: string
+                required: false
+                default: '"ubuntu-latest"'
 
 permissions:
     contents: read
@@ -40,8 +45,11 @@ permissions:
 jobs:
     avisar:
         name: avisar-vencimientos
-        runs-on: ubuntu-latest
+        runs-on: ${{ fromJSON(inputs.runs-on) }}
         steps:
+            - name: gh disponible (los runners propios no lo traen)
+              uses: Integrity-Solutions-Consulting/.github/.github/actions/instalar-gh@main
+
             - uses: actions/checkout@v7
 
             - name: Revisar los vencimientos

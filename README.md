@@ -9,3 +9,4 @@ Reglas, plantillas y workflows compartidos de la organización
 - [.NET: contrato de la API](docs/arquitectura/dotnet-api.md) · [aspectos transversales](docs/arquitectura/dotnet-transversal.md)
 - [Migración Strangler Fig por versión de API](docs/migracion/strangler-fig.md)
 - [Calidad en los PR: pruebas, cobertura, prueba de humo y SonarQube](docs/calidad/reportes.md)
+- [Runners propios en los workflows reutilizables (`runs-on`)](docs/runners-propios.md)

@@ -74,6 +74,11 @@ on:
         type: string
         required: false
         default: main
+      runs-on:
+        description: 'Runner de los jobs pruebas y sonarqube, como JSON: "ubuntu-latest" o ["self-hosted","isc-pr"]. Un runner propio no consume minutos de Actions; debe ser uno aislado (sin socket de Docker ni privileged). contenedor siempre usa ubuntu-latest (necesita Docker)'
+        type: string
+        required: false
+        default: '"ubuntu-latest"'
     secrets:
       SONAR_TOKEN:
         description: Token de análisis de SonarQube. Sin él, el job sonarqube se omite con un aviso
@@ -87,7 +92,9 @@ permissions: {}
 jobs:
   pruebas:
     name: pruebas
-    runs-on: ubuntu-latest   # trae Docker, por si las pruebas de integración usan Testcontainers
+    # Si las pruebas de integración usan Testcontainers necesitan Docker: ubuntu-latest lo trae y el
+    # runner aislado (isc-pr) no. El job contenedor siempre va en ubuntu-latest por lo mismo.
+    runs-on: ${{ fromJSON(inputs.runs-on) }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -254,7 +261,7 @@ jobs:
   sonarqube:
     name: sonarqube
     if: ${{ inputs.sonar-project-key != '' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(inputs.runs-on) }}
     timeout-minutes: 30
     permissions:
       contents: read

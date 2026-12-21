@@ -22,6 +22,11 @@ on:
                 description: Workflow del repo que se lanza sobre el tag al crearse un release (vacío = ninguno)
                 type: string
                 default: ""
+            runs-on:
+                description: 'Runner de los jobs, como JSON: "ubuntu-latest" o ["self-hosted","isc-pr"]. Un runner propio no consume minutos de Actions; debe ser uno aislado (sin socket de Docker ni privileged)'
+                type: string
+                required: false
+                default: '"ubuntu-latest"'
         outputs:
             release_created:
                 description: "true si se creó un release"
@@ -38,7 +43,7 @@ permissions: {}
 jobs:
     release-please:
         name: release-please
-        runs-on: ubuntu-latest
+        runs-on: ${{ fromJSON(inputs.runs-on) }}
         permissions:
             contents: write
             pull-requests: write
@@ -48,6 +53,9 @@ jobs:
             tag_name: ${{ steps.rp.outputs.tag_name }}
             version: ${{ steps.rp.outputs.version }}
         steps:
+            - name: gh disponible (los runners propios no lo traen)
+              uses: Integrity-Solutions-Consulting/.github/.github/actions/instalar-gh@main
+
             - name: Release Please
               id: rp
               uses: googleapis/release-please-action@v5

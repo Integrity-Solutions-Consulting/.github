@@ -8,13 +8,19 @@ name: Validación de PR (reutilizable)
 # Guía de adopción: docs/pr-validation.md
 on:
     workflow_call:
+        inputs:
+            runs-on:
+                description: 'Runner de los jobs, como JSON: "ubuntu-latest" o ["self-hosted","isc-pr"]. Un runner propio no consume minutos de Actions; debe ser uno aislado (sin socket de Docker ni privileged)'
+                type: string
+                required: false
+                default: '"ubuntu-latest"'
 
 permissions: {}
 
 jobs:
     validar:
         name: validar
-        runs-on: ubuntu-latest
+        runs-on: ${{ fromJSON(inputs.runs-on) }}
         steps:
             - name: Nombre de la rama
               id: rama

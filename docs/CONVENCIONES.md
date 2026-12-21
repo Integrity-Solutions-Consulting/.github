@@ -178,3 +178,4 @@ contrato externo ya en español ─▶ se mapea   HasColumnName("fecha"), [JsonP
 - Salud, resiliencia y seguridad: [aspectos transversales](arquitectura/dotnet-transversal.md).
 - Sustituir un sistema heredado por partes: [migración Strangler Fig por versión](migracion/strangler-fig.md).
 - Pruebas, cobertura, prueba de humo de la imagen y SonarQube en cada PR: [calidad en los PR](calidad/reportes.md) (workflow `calidad-dotnet.yml`).
+- Ejecutar los workflows reutilizables en un runner propio (entrada `runs-on`) para no consumir minutos de Actions: [runners propios](runners-propios.md).

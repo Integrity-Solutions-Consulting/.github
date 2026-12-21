@@ -74,6 +74,7 @@ jobs:
 | `espera-maxima`        | Segundos para que responda la ruta de salud                                                 | `120`                   |
 | `sonar-project-key`    | Activa el job de SonarQube                                                                  | sin análisis            |
 | `ref-reglas`           | Rama de `.github` de donde salen los scripts (para probar cambios del propio workflow)      | `main`                  |
+| `runs-on`              | Runner de `pruebas` y `sonarqube` en JSON ([runners propios](../runners-propios.md)); `contenedor` siempre en `ubuntu-latest` | `"ubuntu-latest"` |
 
 Requisitos en el repo:
 
