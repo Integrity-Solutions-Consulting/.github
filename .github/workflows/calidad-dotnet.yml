@@ -75,7 +75,7 @@ on:
         required: false
         default: main
       runs-on:
-        description: 'Runner de los jobs pruebas y sonarqube, como JSON: "ubuntu-latest" o ["self-hosted","isc-pr"]. Un runner propio no consume minutos de Actions; debe ser uno aislado (sin socket de Docker ni privileged). contenedor siempre usa ubuntu-latest (necesita Docker)'
+        description: 'Runner de los jobs, como JSON: "ubuntu-latest" o ["self-hosted","isc-pr"]. Un runner propio no consume minutos de Actions; debe ser uno aislado (sin socket de Docker ni privileged). Para pruebas con Testcontainers y la prueba de humo, el runner propio necesita DOCKER_HOST/CONTAINER_HOST hacia una API de Podman rootless'
         type: string
         required: false
         default: '"ubuntu-latest"'
@@ -92,8 +92,8 @@ permissions: {}
 jobs:
   pruebas:
     name: pruebas
-    # Si las pruebas de integración usan Testcontainers necesitan Docker: ubuntu-latest lo trae y el
-    # runner aislado (isc-pr) no. El job contenedor siempre va en ubuntu-latest por lo mismo.
+    # Testcontainers necesita la API de Docker: ubuntu-latest trae Docker; el runner aislado (isc-pr) usa la
+    # API de Podman rootless que le da DOCKER_HOST (sin socket de Docker del host).
     runs-on: ${{ fromJSON(inputs.runs-on) }}
     timeout-minutes: 30
     permissions:
@@ -181,33 +181,67 @@ jobs:
   contenedor:
     name: contenedor
     if: ${{ inputs.containerfile != '' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # En ubuntu-latest usa Docker; en un runner propio aislado, la API de Podman rootless de CONTAINER_HOST
+    # (sin socket de Docker del host). Nombres y puertos únicos: varios runners comparten el mismo Podman.
+    runs-on: ${{ fromJSON(inputs.runs-on) }}
+    timeout-minutes: 25
     permissions:
       contents: read
+    env:
+      HUMO: humo-${{ github.run_id }}-${{ github.run_attempt }}
+      PODMAN_VERSION: "6.2.1"
+      # sha256 publicado por GitHub para podman-remote-static-linux_amd64.tar.gz de esa versión
+      PODMAN_SHA256: e2cb9cf9e3aa486cda4dea18036ee3c99af7a80a8145d49a16e6ea9c59bd4d2a
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
+      - name: CLI de contenedores (docker o podman remoto)
+        run: |
+          set -euo pipefail
+          bin="$RUNNER_TEMP/bin"; mkdir -p "$bin"
+          if command -v docker > /dev/null && docker info > /dev/null 2>&1; then
+            printf '#!/bin/sh\nexec docker "$@"\n' > "$bin/dk"
+            host=localhost
+          elif [ -n "${CONTAINER_HOST:-}" ]; then
+            curl -fsSL -o "$RUNNER_TEMP/podman.tgz" "https://github.com/containers/podman/releases/download/v$PODMAN_VERSION/podman-remote-static-linux_amd64.tar.gz"
+            echo "$PODMAN_SHA256  $RUNNER_TEMP/podman.tgz" | sha256sum -c -
+            tar -xzf "$RUNNER_TEMP/podman.tgz" -C "$RUNNER_TEMP"
+            install -m 0755 "$RUNNER_TEMP/bin/podman-remote-static-linux_amd64" "$bin/podman"
+            printf '#!/bin/sh\nexec "%s/podman" --remote "$@"\n' "$bin" > "$bin/dk"
+            host=$(printf '%s' "$CONTAINER_HOST" | sed -E 's#^[a-z]+://##; s#:[0-9]+$##')
+          else
+            echo "::error title=Prueba de humo::No hay Docker ni CONTAINER_HOST (API de Podman) en este runner."
+            exit 1
+          fi
+          chmod +x "$bin/dk"
+          echo "$bin" >> "$GITHUB_PATH"
+          echo "HUMO_HOST=$host" >> "$GITHUB_ENV"
+          "$bin/dk" version > /dev/null && echo "Contenedores: $(head -2 "$bin/dk" | tail -1) · host de los puertos: $host"
+
       - name: Construir la imagen
         env:
           CONTAINERFILE: ${{ inputs.containerfile }}
           CONTEXTO: ${{ inputs.contexto-imagen }}
-        run: docker build --file "$CONTAINERFILE" --tag humo:ci "$CONTEXTO"
+        run: dk build --file "$CONTAINERFILE" --tag "$HUMO:ci" "$CONTEXTO"
 
       - name: PostgreSQL desechable
         if: ${{ inputs.postgres }}
+        env:
+          PUERTO: ${{ inputs.puerto }}
         run: |
           set -euo pipefail
-          docker run -d --name humo-db --network host \
-            -e POSTGRES_PASSWORD=humo -e POSTGRES_DB=humo postgres:17-alpine >/dev/null
+          # La app compartirá la red de este contenedor (--network container:): localhost:5432 es la base y
+          # el puerto de la app se publica aquí, con un puerto de host libre.
+          dk run -d --name "$HUMO-db" -p "$PUERTO" \
+            -e POSTGRES_PASSWORD=humo -e POSTGRES_DB=humo docker.io/library/postgres:17-alpine >/dev/null
           for _ in $(seq 1 30); do
-            docker exec humo-db pg_isready -U postgres -q && exit 0
+            dk exec "$HUMO-db" pg_isready -U postgres -q && exit 0
             sleep 1
           done
           echo "::error title=PostgreSQL::La base de la prueba de humo no arrancó."
-          docker logs humo-db
+          dk logs "$HUMO-db"
           exit 1
 
       - name: Arrancar la app y esperar a que esté sana
@@ -216,21 +250,31 @@ jobs:
           PUERTO: ${{ inputs.puerto }}
           RUTA: ${{ inputs.ruta-salud }}
           ESPERA: ${{ inputs.espera-maxima }}
+          POSTGRES: ${{ inputs.postgres }}
         run: |
           set -uo pipefail
           printf '%s\n' "$VARIABLES" | sed '/^[[:space:]]*$/d' > "$RUNNER_TEMP/humo.env"
-          docker run -d --name humo --network host --env-file "$RUNNER_TEMP/humo.env" humo:ci >/dev/null
+          if [ "$POSTGRES" = "true" ]; then
+            dk run -d --name "$HUMO" --network "container:$HUMO-db" --env-file "$RUNNER_TEMP/humo.env" "$HUMO:ci" >/dev/null
+            publicado="$HUMO-db"
+          else
+            dk run -d --name "$HUMO" -p "$PUERTO" --env-file "$RUNNER_TEMP/humo.env" "$HUMO:ci" >/dev/null
+            publicado="$HUMO"
+          fi
+          puerto_host=$(dk port "$publicado" "$PUERTO" | head -1 | sed -E 's#.*:##')
+          url="http://${HUMO_HOST}:${puerto_host}${RUTA}"
+          echo "Comprobando $url"
 
           inicio=$(date +%s)
           while :; do
-            estado=$(docker inspect -f '{{.State.Status}}' humo)
-            if [ "$estado" = "exited" ] || [ "$estado" = "dead" ]; then
-              codigo=$(docker inspect -f '{{.State.ExitCode}}' humo)
+            estado=$(dk inspect -f '{{.State.Status}}' "$HUMO")
+            if [ "$estado" = "exited" ] || [ "$estado" = "dead" ] || [ "$estado" = "stopped" ]; then
+              codigo=$(dk inspect -f '{{.State.ExitCode}}' "$HUMO")
               echo "::error title=Prueba de humo::La app terminó con código $codigo antes de responder en $RUTA. Log completo abajo."
               resultado="❌ la app terminó con código $codigo"
               break
             fi
-            if curl -fsS -o /dev/null "http://localhost:${PUERTO}${RUTA}"; then
+            if curl -fsS -o /dev/null "$url"; then
               resultado="✅ $RUTA respondió en $(( $(date +%s) - inicio )) s"
               break
             fi
@@ -250,13 +294,20 @@ jobs:
             echo "<details><summary>Últimas líneas del log</summary>"
             echo
             echo '```'
-            docker logs --tail 60 humo 2>&1
+            dk logs --tail 60 "$HUMO" 2>&1
             echo '```'
             echo "</details>"
           } >> "$GITHUB_STEP_SUMMARY"
 
-          docker logs humo 2>&1 | tail -200
+          dk logs "$HUMO" 2>&1 | tail -200
           case "$resultado" in ✅*) exit 0 ;; *) exit 1 ;; esac
+
+      - name: Limpiar
+        if: ${{ always() }}
+        run: |
+          command -v dk > /dev/null || exit 0
+          dk rm -f "$HUMO" "$HUMO-db" > /dev/null 2>&1 || true
+          dk rmi "$HUMO:ci" > /dev/null 2>&1 || true
 
   sonarqube:
     name: sonarqube
@@ -293,6 +344,13 @@ jobs:
         if: ${{ env.SONAR_TOKEN != '' && env.SONAR_HOST_URL != '' }}
         with:
           dotnet-version: ${{ inputs.dotnet-version }}
+
+      # El escáner de SonarQube para .NET necesita Java; los runners propios no lo traen.
+      - uses: actions/setup-java@v6
+        if: ${{ env.SONAR_TOKEN != '' && env.SONAR_HOST_URL != '' }}
+        with:
+          distribution: temurin
+          java-version: "21"
 
       - name: Análisis y quality gate
         if: ${{ env.SONAR_TOKEN != '' && env.SONAR_HOST_URL != '' }}
