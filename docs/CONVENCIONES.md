@@ -177,3 +177,4 @@ contrato externo ya en español ─▶ se mapea   HasColumnName("fecha"), [JsonP
 - Contrato de las API .NET (versión, `{ data, metadata }`, errores RFC 9457): [contrato de la API](arquitectura/dotnet-api.md).
 - Salud, resiliencia y seguridad: [aspectos transversales](arquitectura/dotnet-transversal.md).
 - Sustituir un sistema heredado por partes: [migración Strangler Fig por versión](migracion/strangler-fig.md).
+- Pruebas, cobertura, prueba de humo de la imagen y SonarQube en cada PR: [calidad en los PR](calidad/reportes.md) (workflow `calidad-dotnet.yml`).

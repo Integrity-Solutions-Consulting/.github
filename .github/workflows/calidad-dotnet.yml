@@ -1,0 +1,316 @@
+name: Calidad .NET (reutilizable)
+
+# Workflow reutilizable de la organización para servicios .NET. Tres jobs independientes:
+#   pruebas     dotnet test de la solución: resultados TRX y JUnit, cobertura (Cobertura y OpenCover),
+#               resumen en el job, una anotación por prueba fallida e informe HTML como artefacto.
+#   contenedor  prueba de humo: construye la imagen, la arranca solo con variables mínimas (y PostgreSQL
+#               si se pide) y espera a que la ruta de salud responda. Rojo con el log si la app no arranca.
+#   sonarqube   análisis y quality gate. Se omite con un aviso si faltan SONAR_TOKEN y SONAR_HOST_URL.
+# Guía de adopción y equivalencias con otros lenguajes: docs/calidad/reportes.md
+on:
+  workflow_call:
+    inputs:
+      solucion:
+        description: Ruta de la solución o proyecto a probar (.sln, .slnx o .csproj)
+        type: string
+        required: true
+      dotnet-version:
+        description: Versión del SDK de .NET
+        type: string
+        required: false
+        default: 10.0.x
+      cobertura-incluir:
+        description: Filtro Include de coverlet (por ejemplo "[*]Rps.*"). Vacío = todo lo que no sea de pruebas
+        type: string
+        required: false
+        default: ""
+      cobertura-excluir:
+        description: Filtro Exclude de coverlet (por ejemplo "[*]Migrations.*")
+        type: string
+        required: false
+        default: ""
+      containerfile:
+        description: Ruta del Containerfile/Dockerfile. Vacío = sin prueba de humo del contenedor
+        type: string
+        required: false
+        default: ""
+      contexto-imagen:
+        description: Contexto de construcción de la imagen
+        type: string
+        required: false
+        default: "."
+      puerto:
+        description: Puerto interno en el que escucha la app
+        type: string
+        required: false
+        default: "8080"
+      ruta-salud:
+        description: Ruta que debe responder 2xx cuando la app arrancó (liveness)
+        type: string
+        required: false
+        default: /healthz/live
+      postgres:
+        description: Arranca un PostgreSQL desechable en localhost:5432 (usuario postgres, contraseña humo, base humo)
+        type: boolean
+        required: false
+        default: false
+      variables-humo:
+        description: Variables de entorno de la prueba de humo, una por línea (CLAVE=valor). Solo valores de prueba, nunca secretos reales
+        type: string
+        required: false
+        default: ""
+      espera-maxima:
+        description: Segundos máximos para que la app responda en la ruta de salud
+        type: number
+        required: false
+        default: 120
+      sonar-project-key:
+        description: Clave del proyecto en SonarQube. Vacío = sin análisis
+        type: string
+        required: false
+        default: ""
+      ref-reglas:
+        description: Rama o etiqueta de Integrity-Solutions-Consulting/.github de donde se toman los scripts
+        type: string
+        required: false
+        default: main
+    secrets:
+      SONAR_TOKEN:
+        description: Token de análisis de SonarQube. Sin él, el job sonarqube se omite con un aviso
+        required: false
+      SONAR_HOST_URL:
+        description: URL del servidor de SonarQube. Sin ella, el job sonarqube se omite con un aviso
+        required: false
+
+permissions: {}
+
+jobs:
+  pruebas:
+    name: pruebas
+    runs-on: ubuntu-latest   # trae Docker, por si las pruebas de integración usan Testcontainers
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Traer los scripts de la organización
+        uses: actions/checkout@v7
+        with:
+          repository: Integrity-Solutions-Consulting/.github
+          ref: ${{ inputs.ref-reglas }}
+          path: .reglas-org
+          sparse-checkout: calidad
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: ${{ inputs.dotnet-version }}
+
+      - name: Ajustes de cobertura (coverlet)
+        env:
+          INCLUIR: ${{ inputs.cobertura-incluir }}
+          EXCLUIR: ${{ inputs.cobertura-excluir }}
+        run: python3 -I .reglas-org/calidad/scripts/runsettings.py --incluir "$INCLUIR" --excluir "$EXCLUIR" --salida "$RUNNER_TEMP/cobertura.runsettings"
+
+      - name: dotnet test
+        id: test
+        env:
+          SOLUCION: ${{ inputs.solucion }}
+        run: |
+          set +e
+          dotnet test "$SOLUCION" \
+            --results-directory resultados \
+            --logger trx \
+            --logger "console;verbosity=normal" \
+            --collect "XPlat Code Coverage" \
+            --settings "$RUNNER_TEMP/cobertura.runsettings"
+          echo "codigo=$?" >> "$GITHUB_OUTPUT"
+
+      - name: Resumen de pruebas y JUnit
+        if: ${{ !cancelled() }}
+        run: python3 -I .reglas-org/calidad/scripts/reporte-pruebas.py --resultados resultados --junit resultados/junit
+
+      - name: Informe de cobertura
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          if ! ls resultados/*/coverage.cobertura.xml >/dev/null 2>&1; then
+            echo "::warning title=Cobertura::No hay archivos de cobertura (¿algún proyecto de pruebas sin coverlet.collector?)."
+            exit 0
+          fi
+          dotnet tool install --tool-path "$RUNNER_TEMP/herramientas" dotnet-reportgenerator-globaltool >/dev/null
+          "$RUNNER_TEMP/herramientas/reportgenerator" \
+            "-reports:resultados/*/coverage.cobertura.xml" \
+            "-targetdir:resultados/cobertura" \
+            "-reporttypes:HtmlInline;MarkdownSummaryGithub;Cobertura" \
+            "-title:${GITHUB_REPOSITORY#*/}"
+          cat resultados/cobertura/SummaryGithub.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Guardar resultados e informes
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: calidad-pruebas
+          path: |
+            resultados/*.trx
+            resultados/junit/
+            resultados/*/coverage.*.xml
+            resultados/cobertura/
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Resultado
+        env:
+          CODIGO: ${{ steps.test.outputs.codigo }}
+        run: |
+          if [ "$CODIGO" != "0" ]; then
+            echo "::error title=Pruebas::dotnet test terminó con código $CODIGO. Revisa el resumen del job y las anotaciones."
+            exit 1
+          fi
+
+  contenedor:
+    name: contenedor
+    if: ${{ inputs.containerfile != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Construir la imagen
+        env:
+          CONTAINERFILE: ${{ inputs.containerfile }}
+          CONTEXTO: ${{ inputs.contexto-imagen }}
+        run: docker build --file "$CONTAINERFILE" --tag humo:ci "$CONTEXTO"
+
+      - name: PostgreSQL desechable
+        if: ${{ inputs.postgres }}
+        run: |
+          set -euo pipefail
+          docker run -d --name humo-db --network host \
+            -e POSTGRES_PASSWORD=humo -e POSTGRES_DB=humo postgres:17-alpine >/dev/null
+          for _ in $(seq 1 30); do
+            docker exec humo-db pg_isready -U postgres -q && exit 0
+            sleep 1
+          done
+          echo "::error title=PostgreSQL::La base de la prueba de humo no arrancó."
+          docker logs humo-db
+          exit 1
+
+      - name: Arrancar la app y esperar a que esté sana
+        env:
+          VARIABLES: ${{ inputs.variables-humo }}
+          PUERTO: ${{ inputs.puerto }}
+          RUTA: ${{ inputs.ruta-salud }}
+          ESPERA: ${{ inputs.espera-maxima }}
+        run: |
+          set -uo pipefail
+          printf '%s\n' "$VARIABLES" | sed '/^[[:space:]]*$/d' > "$RUNNER_TEMP/humo.env"
+          docker run -d --name humo --network host --env-file "$RUNNER_TEMP/humo.env" humo:ci >/dev/null
+
+          inicio=$(date +%s)
+          while :; do
+            estado=$(docker inspect -f '{{.State.Status}}' humo)
+            if [ "$estado" = "exited" ] || [ "$estado" = "dead" ]; then
+              codigo=$(docker inspect -f '{{.State.ExitCode}}' humo)
+              echo "::error title=Prueba de humo::La app terminó con código $codigo antes de responder en $RUTA. Log completo abajo."
+              resultado="❌ la app terminó con código $codigo"
+              break
+            fi
+            if curl -fsS -o /dev/null "http://localhost:${PUERTO}${RUTA}"; then
+              resultado="✅ $RUTA respondió en $(( $(date +%s) - inicio )) s"
+              break
+            fi
+            if [ $(( $(date +%s) - inicio )) -ge "$ESPERA" ]; then
+              echo "::error title=Prueba de humo::$RUTA no respondió en ${ESPERA} s."
+              resultado="❌ $RUTA no respondió en ${ESPERA} s"
+              break
+            fi
+            sleep 2
+          done
+
+          {
+            echo "## Prueba de humo del contenedor"
+            echo
+            echo "$resultado"
+            echo
+            echo "<details><summary>Últimas líneas del log</summary>"
+            echo
+            echo '```'
+            docker logs --tail 60 humo 2>&1
+            echo '```'
+            echo "</details>"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          docker logs humo 2>&1 | tail -200
+          case "$resultado" in ✅*) exit 0 ;; *) exit 1 ;; esac
+
+  sonarqube:
+    name: sonarqube
+    if: ${{ inputs.sonar-project-key != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+    steps:
+      - name: SonarQube no configurado
+        if: ${{ env.SONAR_TOKEN == '' || env.SONAR_HOST_URL == '' }}
+        run: echo "::warning title=SonarQube omitido::Faltan los secretos SONAR_TOKEN y SONAR_HOST_URL. No se analiza nada hasta configurarlos."
+
+      - uses: actions/checkout@v7
+        if: ${{ env.SONAR_TOKEN != '' && env.SONAR_HOST_URL != '' }}
+        with:
+          fetch-depth: 0   # Sonar usa el historial para calcular el código nuevo
+          persist-credentials: false
+
+      - name: Traer los scripts de la organización
+        if: ${{ env.SONAR_TOKEN != '' && env.SONAR_HOST_URL != '' }}
+        uses: actions/checkout@v7
+        with:
+          repository: Integrity-Solutions-Consulting/.github
+          ref: ${{ inputs.ref-reglas }}
+          path: .reglas-org
+          sparse-checkout: calidad
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        if: ${{ env.SONAR_TOKEN != '' && env.SONAR_HOST_URL != '' }}
+        with:
+          dotnet-version: ${{ inputs.dotnet-version }}
+
+      - name: Análisis y quality gate
+        if: ${{ env.SONAR_TOKEN != '' && env.SONAR_HOST_URL != '' }}
+        env:
+          SOLUCION: ${{ inputs.solucion }}
+          CLAVE: ${{ inputs.sonar-project-key }}
+          INCLUIR: ${{ inputs.cobertura-incluir }}
+          EXCLUIR: ${{ inputs.cobertura-excluir }}
+        run: |
+          set -euo pipefail
+          python3 -I .reglas-org/calidad/scripts/runsettings.py --incluir "$INCLUIR" --excluir "$EXCLUIR" --salida "$RUNNER_TEMP/cobertura.runsettings"
+          dotnet tool install --tool-path "$RUNNER_TEMP/herramientas" dotnet-sonarscanner >/dev/null
+          scanner="$RUNNER_TEMP/herramientas/dotnet-sonarscanner"
+          "$scanner" begin \
+            /k:"$CLAVE" \
+            /d:sonar.host.url="$SONAR_HOST_URL" \
+            /d:sonar.token="$SONAR_TOKEN" \
+            /d:sonar.cs.opencover.reportsPaths="resultados/*/coverage.opencover.xml" \
+            /d:sonar.cs.vstest.reportsPaths="resultados/*.trx" \
+            /d:sonar.qualitygate.wait=true \
+            /d:sonar.qualitygate.timeout=300
+          dotnet build "$SOLUCION"
+          dotnet test "$SOLUCION" --no-build \
+            --results-directory resultados \
+            --logger trx \
+            --collect "XPlat Code Coverage" \
+            --settings "$RUNNER_TEMP/cobertura.runsettings"
+          "$scanner" end /d:sonar.token="$SONAR_TOKEN"
