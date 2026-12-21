@@ -17,6 +17,11 @@ on:
                 type: string
                 required: false
                 default: ""
+            runs-on:
+                description: 'Runner de los jobs, como JSON: "ubuntu-latest" o ["self-hosted","isc-pr"]. Un runner propio no consume minutos de Actions; debe ser uno aislado (sin socket de Docker ni privileged)'
+                type: string
+                required: false
+                default: '"ubuntu-latest"'
 
 permissions:
     pull-requests: write
@@ -25,8 +30,11 @@ jobs:
     avisar:
         name: avisar-al-equipo
         if: ${{ !github.event.pull_request.draft }}
-        runs-on: ubuntu-latest
+        runs-on: ${{ fromJSON(inputs.runs-on) }}
         steps:
+            - name: gh disponible (los runners propios no lo traen)
+              uses: Integrity-Solutions-Consulting/.github/.github/actions/instalar-gh@main
+
             - name: Mencionar al equipo
               env:
                   GH_TOKEN: ${{ github.token }}

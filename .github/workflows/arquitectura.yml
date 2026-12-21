@@ -17,6 +17,11 @@ on:
         type: string
         required: false
         default: main
+      runs-on:
+        description: 'Runner de los jobs, como JSON: "ubuntu-latest" o ["self-hosted","isc-pr"]. Un runner propio no consume minutos de Actions; debe ser uno aislado (sin socket de Docker ni privileged)'
+        type: string
+        required: false
+        default: '"ubuntu-latest"'
 
 permissions:
   contents: read
@@ -24,8 +29,13 @@ permissions:
 jobs:
   estructura:
     name: estructura
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(inputs.runs-on) }}
     steps:
+      - name: Python con venv (los runners propios no traen python3-venv)
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -52,8 +62,13 @@ jobs:
 
   dependencias:
     name: dependencias
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(inputs.runs-on) }}
     steps:
+      - name: Python con venv (los runners propios no traen python3-venv)
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
