@@ -1,0 +1,220 @@
+name: Publicar imagen
+
+# Construye, analiza con Trivy y publica en GHCR una imagen de contenedor. Corre en el runner de despliegue
+# propio (sin Docker: buildctl contra el BuildKit de BUILDKIT_HOST) o en GitHub-hosted (levanta un BuildKit
+# con Docker). Se publica exactamente la imagen analizada: mismo digest.
+#
+#   buildctl --no-cache ──► imagen OCI (directorio) ──► Trivy ──► crane push ──► ghcr.io (digest comprobado)
+#
+# Guía: docs/publicar-imagen.md.
+on:
+    workflow_call:
+        inputs:
+            imagen:
+                description: Imagen sin etiqueta, en minúsculas (ghcr.io/propietario/nombre)
+                required: true
+                type: string
+            containerfile:
+                description: Ruta del Containerfile o Dockerfile
+                type: string
+                default: .docker/containerfile
+            contexto:
+                description: Contexto de construcción
+                type: string
+                default: .
+            produccion:
+                description: Publicar también las etiquetas de «etiquetas». Si es false, solo la del commit (pruebas)
+                type: boolean
+                default: false
+            etiquetas:
+                description: Etiquetas de producción, una por línea (por ejemplo latest o v1.2.3)
+                type: string
+                default: ""
+            prefijo-sha:
+                description: Prefijo de la etiqueta del commit (siempre se publica); vacío para solo el sha corto
+                type: string
+                default: sha-
+            severidad:
+                description: Severidades de Trivy que bloquean la publicación
+                type: string
+                default: CRITICAL
+            runs-on:
+                description: Runner en JSON, por ejemplo '["self-hosted","isc-deploy"]' o '"ubuntu-latest"'
+                type: string
+                default: '"ubuntu-latest"'
+        secrets:
+            build-args:
+                description: Argumentos de construcción, uno por línea (CLAVE=valor)
+                required: false
+        outputs:
+            digest:
+                description: Digest del manifiesto publicado
+                value: ${{ jobs.publicar.outputs.digest }}
+
+permissions: {}
+
+jobs:
+    publicar:
+        name: publicar-imagen
+        runs-on: ${{ fromJSON(inputs.runs-on) }}
+        timeout-minutes: 60
+        permissions:
+            contents: read
+            packages: write
+        outputs:
+            digest: ${{ steps.publicar.outputs.digest }}
+        env:
+            IMAGEN: ${{ inputs.imagen }}
+            BUILDKIT_VERSION: v0.35.2
+            # sha256 publicado por GitHub para buildkit-v0.35.2.linux-amd64.tar.gz
+            BUILDKIT_SHA256: 4c4f173e211d644cc02b04f6af5701d570888edcc28509e2b2835fa1cff49b67
+            CRANE_VERSION: v0.22.1
+            # sha256 de go-containerregistry_Linux_x86_64.tar.gz (checksums.txt de la release y digest de GitHub)
+            CRANE_SHA256: 0ab7a1d6932a213aed964ce97666c3077fe691c8606413674a8b3e0b9ec4cda0
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+
+            - name: buildctl y crane (verificados por sha256)
+              run: |
+                  bin="$RUNNER_TEMP/bin"; mkdir -p "$bin"
+                  curl -fsSL -o "$RUNNER_TEMP/buildkit.tgz" "https://github.com/moby/buildkit/releases/download/$BUILDKIT_VERSION/buildkit-$BUILDKIT_VERSION.linux-amd64.tar.gz"
+                  echo "$BUILDKIT_SHA256  $RUNNER_TEMP/buildkit.tgz" | sha256sum -c -
+                  tar -xzf "$RUNNER_TEMP/buildkit.tgz" -C "$RUNNER_TEMP" bin/buildctl   # queda en $bin
+                  curl -fsSL -o "$RUNNER_TEMP/crane.tgz" "https://github.com/google/go-containerregistry/releases/download/$CRANE_VERSION/go-containerregistry_Linux_x86_64.tar.gz"
+                  echo "$CRANE_SHA256  $RUNNER_TEMP/crane.tgz" | sha256sum -c -
+                  tar -xzf "$RUNNER_TEMP/crane.tgz" -C "$bin" crane
+                  echo "$bin" >> "$GITHUB_PATH"
+
+            - name: BuildKit
+              run: |
+                  # En el runner propio, BUILDKIT_HOST apunta a su BuildKit (buildkitd-deploy). En GitHub-hosted se
+                  # levanta uno con Docker.
+                  if [ -z "${BUILDKIT_HOST:-}" ]; then
+                      docker run -d --name buildkitd --privileged "moby/buildkit:$BUILDKIT_VERSION" > /dev/null
+                      echo "BUILDKIT_HOST=docker-container://buildkitd" >> "$GITHUB_ENV"
+                      export BUILDKIT_HOST=docker-container://buildkitd
+                  fi
+                  for i in $(seq 1 30); do buildctl debug workers > /dev/null 2>&1 && break; sleep 2; done
+                  buildctl debug workers
+
+            - name: Etiquetas
+              id: etiquetas
+              env:
+                  PRODUCCION: ${{ inputs.produccion }}
+                  ETIQUETAS: ${{ inputs.etiquetas }}
+                  PREFIJO: ${{ inputs.prefijo-sha }}
+              run: |
+                  lista="${PREFIJO}${GITHUB_SHA::7}"
+                  if [ "$PRODUCCION" = true ]; then
+                      while IFS= read -r t; do
+                          t=$(echo "$t" | xargs)
+                          [ -z "$t" ] && continue
+                          lista+=$'\n'"$t"
+                      done <<< "$ETIQUETAS"
+                  fi
+                  while IFS= read -r t; do
+                      [[ "$t" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$ ]] || { echo "::error::Etiqueta no válida: $t"; exit 1; }
+                  done <<< "$lista"
+                  { echo "lista<<FIN"; echo "$lista"; echo "FIN"; } >> "$GITHUB_OUTPUT"
+                  echo "Etiquetas a publicar:"; echo "$lista"
+
+            - name: Iniciar sesión en GHCR
+              env:
+                  TOKEN: ${{ secrets.GITHUB_TOKEN }}
+              run: printf '%s' "$TOKEN" | crane auth login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+            - name: Las etiquetas de versión no se reescriben
+              env:
+                  LISTA: ${{ steps.etiquetas.outputs.lista }}
+              run: |
+                  while IFS= read -r t; do
+                      [[ "$t" =~ ^v[0-9] ]] || continue
+                      if crane manifest "$IMAGEN:$t" > /dev/null 2>&1; then
+                          echo "::error title=Etiqueta ya publicada::$IMAGEN:$t ya existe. Las versiones son inmutables: sube la versión."
+                          exit 1
+                      fi
+                  done <<< "$LISTA"
+
+            - name: Construir sin caché
+              env:
+                  BUILD_ARGS: ${{ secrets.build-args }}
+                  CONTAINERFILE: ${{ inputs.containerfile }}
+                  CONTEXTO: ${{ inputs.contexto }}
+              run: |
+                  OCI="$RUNNER_TEMP/oci"
+                  # Sin caché: cada publicación se construye desde cero, sin reutilizar nada de otras
+                  # construcciones (otros repos u otras ramas que usen el mismo BuildKit).
+                  args=()
+                  while IFS= read -r linea; do
+                      [ -z "$linea" ] && continue
+                      args+=(--opt "build-arg:$linea")
+                  done <<< "${BUILD_ARGS:-}"
+                  buildctl build --no-cache --progress plain \
+                    --frontend dockerfile.v0 \
+                    --local context="$CONTEXTO" \
+                    --local dockerfile="$(dirname "$CONTAINERFILE")" \
+                    --opt filename="$(basename "$CONTAINERFILE")" \
+                    --opt "label:org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+                    --opt "label:org.opencontainers.image.revision=$GITHUB_SHA" \
+                    "${args[@]}" \
+                    --output "type=oci,dest=$OCI,tar=false"
+                  n=$(jq '.manifests | length' "$OCI/index.json")
+                  [ "$n" = 1 ] || { echo "::error::Se esperaba una sola imagen en el layout OCI y hay $n"; exit 1; }
+
+            - name: Carpetas de Trivy
+              run: mkdir -p "$RUNNER_TEMP/trivy-tmp" "$RUNNER_TEMP/trivy-cache"
+
+            - name: Analizar la imagen con Trivy
+              uses: aquasecurity/trivy-action@v0.36.0
+              env:
+                  # En el runner efímero /tmp es un tmpfs pequeño; las bases de datos de Trivy (incluida la de
+                  # Java, unos cientos de MB) van a la carpeta temporal del job.
+                  TMPDIR: ${{ runner.temp }}/trivy-tmp
+              with:
+                  input: ${{ runner.temp }}/oci
+                  cache-dir: ${{ runner.temp }}/trivy-cache
+                  scanners: vuln
+                  severity: ${{ inputs.severidad }}
+                  ignore-unfixed: true
+                  exit-code: "1"
+
+            - name: Publicar la imagen analizada y comprobar el digest
+              id: publicar
+              env:
+                  LISTA: ${{ steps.etiquetas.outputs.lista }}
+              run: |
+                  OCI="$RUNNER_TEMP/oci"
+                  esperado=$(jq -r '.manifests[0].digest' "$OCI/index.json")
+                  echo "Digest analizado: $esperado"
+                  while IFS= read -r t; do
+                      crane push "$OCI" "$IMAGEN:$t" > /dev/null
+                      publicado=$(crane digest "$IMAGEN:$t")
+                      if [ "$publicado" != "$esperado" ]; then
+                          echo "::error title=Lo publicado no es lo analizado::$IMAGEN:$t tiene $publicado y se analizó $esperado"
+                          exit 1
+                      fi
+                      echo "OK $IMAGEN:$t -> $publicado"
+                  done <<< "$LISTA"
+                  echo "digest=$esperado" >> "$GITHUB_OUTPUT"
+                  {
+                      echo "## Imagen publicada"
+                      echo ""
+                      echo "| Dato | Valor |"
+                      echo "| --- | --- |"
+                      echo "| Imagen | \`$IMAGEN\` |"
+                      echo "| Digest | \`$esperado\` |"
+                      echo "| Commit | \`$GITHUB_SHA\` |"
+                      echo "| Runner | \`$RUNNER_NAME\` |"
+                      echo ""
+                      echo "Etiquetas:"
+                      echo ""
+                      while IFS= read -r t; do echo "- \`$t\`"; done <<< "$LISTA"
+                  } >> "$GITHUB_STEP_SUMMARY"
+
+            - name: Cerrar sesión y limpiar
+              if: always()
+              run: |
+                  crane auth logout ghcr.io 2> /dev/null || true
+                  if [ "${BUILDKIT_HOST:-}" = docker-container://buildkitd ]; then docker rm -f buildkitd > /dev/null 2>&1 || true; fi

@@ -22,13 +22,15 @@ security-checks › trivy  lee la rama (no la ejecuta)     no                   
 arquitectura             SÍ (compila y prueba)           no                    isc-pr
 calidad-dotnet › pruebas SÍ (Testcontainers)            no                    isc-pr (Podman rootless vía DOCKER_HOST)
 calidad-dotnet › contenedor SÍ (construye y arranca)     no                    isc-pr (podman --remote vía CONTAINER_HOST)
-release-please           no                              token de releases     runner de confianza
-proyecto-issues          no                              clave de la GitHub App runner de confianza
-vencimientos             no                              crea issues           runner de confianza
+release-please           no                              token de releases     isc-deploy (efímero)
+proyecto-issues          no                              clave de la GitHub App isc-deploy (efímero)
+vencimientos             no                              crea issues           isc-deploy (efímero)
+publicar-imagen          SÍ (construye la imagen)        publica en GHCR       isc-deploy (efímero, BuildKit propio)
 ```
 
 - **`isc-pr`** (runner aislado: sin socket de Docker, sin `privileged`, sin red de Dokploy, usuario no root) puede ejecutar código de PRs.
-- Un runner propio **no se reinicia entre jobs**: el código de un PR podría dejar algo instalado que lea los secretos del siguiente job. Por eso, los workflows con secretos (claves de GitHub App, tokens de release) **no** van al mismo runner que los PRs, sino a uno de confianza que solo ejecute `main` y tareas programadas. Mientras no exista, se quedan en `ubuntu-latest`.
+- El runner de PRs **no se reinicia entre jobs**: el código de un PR podría dejar algo instalado que lea los secretos del siguiente job. Por eso, los workflows con secretos (claves de GitHub App, tokens de release, publicación de imágenes) **no** van a `isc-pr`, sino a **`isc-deploy`**: un runner **efímero** (un job por contenedor, raíz de solo lectura, carpeta de trabajo vaciada antes de cada job) con un BuildKit propio con aislamiento de procesos. Los callers lo eligen con la variable de repo `RUNS_ON_DEPLOY`; sin ella, `ubuntu-latest`.
+- En el plan Free cualquier rama puede pedir cualquier etiqueta de runner: la protección no es la etiqueta, sino que `isc-deploy` no conserva nada entre jobs. Por eso `publicar-imagen` construye sin caché.
 - Los jobs que necesitan Docker usan, en el runner aislado, un **Podman rootless** del mismo compose: `DOCKER_HOST`/`CONTAINER_HOST` apuntan a su API (Testcontainers la usa tal cual; la prueba de humo instala `podman-remote` con sha256 verificado). Nada usa el socket de Docker del host. Las construcciones de imagen pueden usar BuildKit rootless (ver `build-imagen` en `isc-infra-keycloak`).
 
 ## Herramientas
