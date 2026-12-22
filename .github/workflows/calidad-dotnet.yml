@@ -29,6 +29,14 @@ on:
         type: string
         required: false
         default: ""
+      sonar-cobertura-excluir:
+        description: >-
+          Rutas que SonarQube no cuenta para la cobertura (sonar.coverage.exclusions), separadas por comas,
+          por ejemplo "Features/**,Program.cs". Para código heredado que no se mide con coverlet: sin esto,
+          SonarQube cuenta sus líneas como «sin cubrir». Siguen analizándose sus incidencias.
+        type: string
+        required: false
+        default: ""
       containerfile:
         description: Ruta del Containerfile/Dockerfile. Vacío = sin prueba de humo del contenedor
         type: string
@@ -359,11 +367,16 @@ jobs:
           CLAVE: ${{ inputs.sonar-project-key }}
           INCLUIR: ${{ inputs.cobertura-incluir }}
           EXCLUIR: ${{ inputs.cobertura-excluir }}
+          SONAR_COBERTURA_EXCLUIR: ${{ inputs.sonar-cobertura-excluir }}
         run: |
           set -euo pipefail
           python3 -I .reglas-org/calidad/scripts/runsettings.py --incluir "$INCLUIR" --excluir "$EXCLUIR" --salida "$RUNNER_TEMP/cobertura.runsettings"
           dotnet tool install --tool-path "$RUNNER_TEMP/herramientas" dotnet-sonarscanner >/dev/null
           scanner="$RUNNER_TEMP/herramientas/dotnet-sonarscanner"
+          extra=()
+          if [ -n "$SONAR_COBERTURA_EXCLUIR" ]; then
+            extra+=("/d:sonar.coverage.exclusions=$SONAR_COBERTURA_EXCLUIR")
+          fi
           "$scanner" begin \
             /k:"$CLAVE" \
             /d:sonar.host.url="$SONAR_HOST_URL" \
@@ -371,7 +384,8 @@ jobs:
             /d:sonar.cs.opencover.reportsPaths="resultados/*/coverage.opencover.xml" \
             /d:sonar.cs.vstest.reportsPaths="resultados/*.trx" \
             /d:sonar.qualitygate.wait=true \
-            /d:sonar.qualitygate.timeout=300
+            /d:sonar.qualitygate.timeout=300 \
+            "${extra[@]}"
           dotnet build "$SOLUCION"
           dotnet test "$SOLUCION" --no-build \
             --results-directory resultados \
