@@ -66,6 +66,7 @@ jobs:
 | `dotnet-version`       | SDK                                                                                         | `10.0.x`                |
 | `cobertura-incluir`    | Filtro `Include` de coverlet. Mide solo lo que interesa (en una migración, el código nuevo) | todo                    |
 | `cobertura-excluir`    | Filtro `Exclude` de coverlet                                                                | nada                    |
+| `sonar-cobertura-excluir` | Rutas que SonarQube no cuenta para la cobertura (`sonar.coverage.exclusions`), por ejemplo el código heredado que no mide coverlet. Sus incidencias se siguen analizando | nada |
 | `containerfile`        | Activa la prueba de humo                                                                    | sin prueba              |
 | `contexto-imagen`      | Contexto del `docker build`                                                                 | `.`                     |
 | `puerto`, `ruta-salud` | Dónde se comprueba que la app arrancó                                                       | `8080`, `/healthz/live` |
